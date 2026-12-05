@@ -145,6 +145,7 @@ HollowConnect 使用**一个 UDP 端口**，房主与队友按自己的网络条
 HollowConnect 自有代码采用 [GNU GPL v3.0（GPL-3.0-only）](LICENSE)。基于 [HKMP](https://github.com/Extremelyd1/HKMP) 的修改部分延续 [LGPL-2.1-or-later](HKMP-LICENSE)，其他依赖保留各自许可，详见[第三方来源与许可](THIRD-PARTY.md)。《空洞骑士》及游戏资源的权利属于 Team Cherry。
 
 ## 对作者的支持
-
+https://afdian.com/a/starain
 如果您觉得本mod不错的话来支持一下我吧
-<img width="784" height="1050" alt="1793097568621" src="https://github.com/user-attachments/assets/a10d5594-88cb-4692-b04f-371d32bada35" />
+
+
