@@ -17,6 +17,9 @@ internal sealed class LocalAtlasSkin {
         TrackSprite(spells?.Find("Scr Base"), "Wraiths.png");
         TrackSprite(spells?.Find("Scr Heads 2"), "VoidSpells.png");
         TrackSprite(spells?.Find("Scr Base 2"), "VoidSpells.png");
+        // Unity6 uses a different HUD atlas layout. Legacy skin textures can
+        // place fully transparent pixels under the native mask sprites.
+#if !HOLLOW_UNITY6
         if (GameCameras.instance != null && GameCameras.instance.hudCanvas != null) {
             foreach (var sprite in GameCameras.instance.hudCanvas.GetComponentsInChildren<tk2dSprite>(true)) {
                 if (sprite.name == "Health 1") {
@@ -25,6 +28,7 @@ internal sealed class LocalAtlasSkin {
                 }
             }
         }
+#endif
         foreach (var (material, native, file) in _materials) {
             if (material == null) continue;
             var replacement = string.IsNullOrEmpty(id) ? null : AtlasSkinPacks.GetTexture(id, file);

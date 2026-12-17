@@ -345,6 +345,21 @@ public sealed partial class ProgressProbe : MonoBehaviour {
             }
         }
         HeroController.instance.RegainControl(); HeroController.instance.StartAnimationControl(); Freeze();
+        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SKIN_CASE") == "hud") {
+            using var checks = SkinHudChecks();
+            while (true) {
+                bool more;
+                try { more = checks.MoveNext(); }
+                catch (Exception exception) {
+                    Mark("FAIL " + exception);
+                    File.WriteAllText(Path.Combine(root, role + ".failed"), exception.ToString());
+                    yield break;
+                }
+                if (!more) break;
+                yield return checks.Current;
+            }
+            Mark("FINAL PASS offline skin HUD"); Flag(role + ".done"); yield break;
+        }
         if (SkinCompatibilityCase) {
             pd.SetBool("openedTown", true); pd.SetBool("openedCrossroads", true); pd.SetBool("metStag", true);
             pd.SetInt("stagPosition", 0);

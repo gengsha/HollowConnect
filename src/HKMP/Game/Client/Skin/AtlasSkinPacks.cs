@@ -15,7 +15,10 @@ internal static class AtlasSkinPacks {
     private const int MaxAtlasPixels = 4096 * 4096;
     private const int MaxAtlasBytes = 64 * 1024 * 1024;
     private static readonly HashSet<string> AtlasNames = new(StringComparer.OrdinalIgnoreCase) {
-        "Knight.png", "Sprint.png", "Wraiths.png", "VoidSpells.png", "Hud.png"
+        "Knight.png", "Sprint.png", "Wraiths.png", "VoidSpells.png",
+#if !HOLLOW_UNITY6
+        "Hud.png",
+#endif
     };
     private static readonly Dictionary<string, Dictionary<string, string>> Packs = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> Textures = new(StringComparer.Ordinal);

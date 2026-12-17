@@ -1,4 +1,4 @@
-﻿param([switch]$Playtest, [string]$PlaytestBuild='', [switch]$RebuildChecksums, [switch]$UserRequestedRelease,
+﻿param([switch]$Playtest, [string]$PlaytestBuild='', [switch]$RebuildChecksums, [switch]$UserRequestedRelease, [switch]$Unity6HudFix,
     [ValidatePattern('^rc[1-9][0-9]*$')][string]$ReleaseCandidate,
     [ValidateSet('0.3.2','0.3.3')][string]$ReleaseVersion,
     [ValidatePattern('^\d+\.\d+\.\d+-rc[1-9][0-9]*$')][string]$CandidateVersion, [switch]$SteamModule,
@@ -6,6 +6,13 @@
     [ValidateSet('','hit-evasion')][string]$Unity6Revision='',
     [ValidatePattern('^\d+\.\d+\.\d+-rc[1-9][0-9]*$')][string]$LocalCandidateVersion)
 $ErrorActionPreference = 'Stop'
+if ($Unity6HudFix) {
+    if ($GameVersion -ne 'Unity6' -or $Playtest -or $PlaytestBuild -or $ReleaseCandidate -or $ReleaseVersion -or $CandidateVersion -or $LocalCandidateVersion -or $Unity6Revision -or $UserRequestedRelease) {
+        throw 'The HUD hotfix requires -GameVersion Unity6 and its own package channel.'
+    }
+    & "$PSScriptRoot/Package-Unity6HudFix.ps1" -RebuildChecksums:$RebuildChecksums
+    return
+}
 if ($LocalCandidateVersion) {
     if ($Playtest -or $PlaytestBuild -or $ReleaseCandidate -or $UserRequestedRelease -or $Unity6Revision -or $ReleaseVersion) {
         throw 'Choose one package channel.'

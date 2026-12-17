@@ -48,6 +48,10 @@ public sealed partial class ProgressProbe {
                 ResourceCheck(engine.ClientManager.LocalDisplaySkinId == "", "no automatic dress-up before choosing a skin");
             }
             OpenSkinFixture();
+#if HOLLOW_UNITY6
+            var nativeHudTexture = GameCameras.instance.hudCanvas.GetComponentsInChildren<tk2dSprite>(true)
+                .Single(sprite => sprite.name == "Health 1").GetCurrentSpriteDef().material.mainTexture;
+#endif
             SelectFromSkinMenu(selectedSkin ?? "");
             yield return null;
             var expected = AtlasSkinPacks.GetTexture(selectedSkin ?? "", "Knight.png");
@@ -57,7 +61,12 @@ public sealed partial class ProgressProbe {
                 var sprint = AtlasSkinPacks.GetTexture(selectedSkin, "Sprint.png");
                 ResourceCheck(sprint != null && BodyAtlas(HeroController.instance.gameObject, "Sprint") == sprint, "local Sprint atlas from Dead Cells");
                 var hud = GameCameras.instance.hudCanvas.GetComponentsInChildren<tk2dSprite>(true).Single(sprite => sprite.name == "Health 1");
+#if HOLLOW_UNITY6
+                ResourceCheck(AtlasSkinPacks.GetTexture(selectedSkin, "Hud.png") == null &&
+                    hud.GetCurrentSpriteDef().material.mainTexture == nativeHudTexture, "Unity6 keeps the native HUD with Dead Cells equipped");
+#else
                 ResourceCheck(hud.GetCurrentSpriteDef().material.mainTexture == AtlasSkinPacks.GetTexture(selectedSkin, "Hud.png"), "local native masks use the Dead Cells HUD atlas");
+#endif
             }
             yield break;
         }

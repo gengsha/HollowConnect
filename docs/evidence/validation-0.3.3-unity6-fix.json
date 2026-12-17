@@ -1,0 +1,133 @@
+{
+  "version": "0.3.3-unity6-fix",
+  "networkVersion": "0.3.3",
+  "gameProfile": "Unity6",
+  "baseVersion": "0.3.3",
+  "baseZipSha256": "7FE20A3671FCED84E27320EFAC4FCC7015A6AAC991F995E2DA3214CDF53A2B45",
+  "baseLegacyZipSha256": "5FFC616D4EF372B622A7262439ED457C237B0822DA533F7F373343C7E92E1613",
+  "fullMatrixRerun": false,
+  "runs": [
+    {
+      "run": "hud-12620-fixa",
+      "scope": "Offline native five-mask HUD, damage/heal, mixed and partial packs, original restoration",
+      "status": "passed",
+      "smokeSha256": "8599A51EDAB463307519000DB156BBE8793DD394858311B04D618F49708ADEF5",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "28A8CC199127433D3A782F8261D07A7E53B5D7ACDDA858EBD60A75D762E73E10"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "E9A1285FD4FC9E0F07450DDEBCAF875916A7CC8C5024397EF70E427C0D0C7551"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "1074203F09CB1F6E66018E2A2756124356737E278F9F24600E621BAD45AFFED3"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "232FA71371280392C80E3FE6FF1CD1AE4E2102834CD0D4E7438F62BA0C735E4E"
+        }
+      ],
+      "evidence": [
+        {
+          "name": "binaries.json",
+          "sha256": "C31F756E95AD4BC7FCFFEF1379FF72EFAC74128EFEBBB473A289332AB8D64D4B"
+        },
+        {
+          "name": "game-dependencies.json",
+          "sha256": "F1E2621A0186132717DAE56D439406EFD4C07E9FE8078CDE17EE823879A81F26"
+        },
+        {
+          "name": "host.log",
+          "sha256": "F429ECAB38CFE3545072ADBBB94B64896C1CA66F4215CDB4A881B9AA7BCFD738"
+        },
+        {
+          "name": "guest.log",
+          "sha256": "B97C43B6381ADAB68A5AF0A71473665930BF3CF24600D034FF222046FB50AE25"
+        }
+      ]
+    },
+    {
+      "run": "hud-12620-fixrooma",
+      "scope": "Connected skin selection, room transition, live switching, remote spell",
+      "status": "passed",
+      "smokeSha256": "8599A51EDAB463307519000DB156BBE8793DD394858311B04D618F49708ADEF5",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "28A8CC199127433D3A782F8261D07A7E53B5D7ACDDA858EBD60A75D762E73E10"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "E9A1285FD4FC9E0F07450DDEBCAF875916A7CC8C5024397EF70E427C0D0C7551"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "1074203F09CB1F6E66018E2A2756124356737E278F9F24600E621BAD45AFFED3"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "232FA71371280392C80E3FE6FF1CD1AE4E2102834CD0D4E7438F62BA0C735E4E"
+        }
+      ],
+      "evidence": [
+        {
+          "name": "binaries.json",
+          "sha256": "C31F756E95AD4BC7FCFFEF1379FF72EFAC74128EFEBBB473A289332AB8D64D4B"
+        },
+        {
+          "name": "game-dependencies.json",
+          "sha256": "F1E2621A0186132717DAE56D439406EFD4C07E9FE8078CDE17EE823879A81F26"
+        },
+        {
+          "name": "host.log",
+          "sha256": "D1BED2215148FAF7EB629B50F364727C42C10DEA5CB0F4A8DC05EB336BA04F84"
+        },
+        {
+          "name": "guest.log",
+          "sha256": "9474F0EDEC9D4B7A2D69743D491FDC9C80739E50B27A3981C448ACAAD83BCF9C"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "name": "BouncyCastle.Cryptography.dll",
+      "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+    },
+    {
+      "name": "HKMP.dll",
+      "sha256": "28A8CC199127433D3A782F8261D07A7E53B5D7ACDDA858EBD60A75D762E73E10"
+    },
+    {
+      "name": "HKMP.pdb",
+      "sha256": "1032E5E00B4C4553E144339321F32EE3C3B149C4AEC4B2246434A1F869D387BB"
+    },
+    {
+      "name": "HollowConnect.Core.dll",
+      "sha256": "1074203F09CB1F6E66018E2A2756124356737E278F9F24600E621BAD45AFFED3"
+    },
+    {
+      "name": "HollowConnect.Core.pdb",
+      "sha256": "3D52EA9FB2D3BC512CC8465CDBB7115EDBAA5CF1D60862B56D57B1EA5ECECB56"
+    },
+    {
+      "name": "HollowConnect.dll",
+      "sha256": "E9A1285FD4FC9E0F07450DDEBCAF875916A7CC8C5024397EF70E427C0D0C7551"
+    },
+    {
+      "name": "HollowConnect.pdb",
+      "sha256": "1AF24BBFA92D2DF739AEDD7F6A87EBDA418278F008CF896B539687E8C38D92FD"
+    },
+    {
+      "name": "HollowConnect.Steam.dll",
+      "sha256": "232FA71371280392C80E3FE6FF1CD1AE4E2102834CD0D4E7438F62BA0C735E4E"
+    },
+    {
+      "name": "HollowConnect.Steam.pdb",
+      "sha256": "3F5B5A6EF05439D46937D03A8927E72E849E3121104BFBA916F59737597E6863"
+    }
+  ]
+}
