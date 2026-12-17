@@ -19,6 +19,7 @@
 | [开发指南](DEVELOPMENT.md) | 构建、定向测试与打包 |
 | [设计说明](DESIGN.md) | 网络、实体与协作生命周期 |
 | [Boss 同步要点](technical/BOSS-SYNCHRONIZATION.md) | 入口、阶段、死亡与本地收尾 |
+| [Legacy 0.3.3 → 丝之歌联机](technical/SILKSONG-COOP-PORT.md) | 功能与源码索引、联机流程图、迁移顺序及验收门槛 |
 | [测试目录](TEST-INVENTORY-2026-10-18.md) | 套件入口、参数与覆盖边界 |
 | [验证范围](VERIFICATION.md) | 当前交付与历史实机结果的区别 |
 | [支持实体](SUPPORTED-ENTITIES.md) | 注册清单；不等同于完整实战覆盖 |
