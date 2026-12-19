@@ -1,5 +1,8 @@
 using System;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using HollowConnect.Steam.Bridge;
 
 namespace HollowConnect.Steam;
 
@@ -7,7 +10,26 @@ internal static class SteamRoomRules {
     internal const string Marker = "HollowConnect", Protocol = "hc-steam-1";
     internal const string KeyMarker = "hc_game", KeyProtocol = "hc_transport", KeyHost = "hc_host",
         KeySession = "hc_session", KeyReady = "hc_ready", KeyVersion = "hc_version";
-    internal const int AppId = 367520, VirtualPort = 27361, MaxMembers = 16;
+    internal const int AppId = 367520, VirtualPort = 27361, MaxMembers = 16, MaxPlayerNameLength = 20;
+
+    internal static string NormalizePlayerName(string personaName, ulong steamId) {
+        var normalized = new StringBuilder(MaxPlayerNameLength);
+        personaName ??= string.Empty;
+        for (var i = 0; i < personaName.Length && normalized.Length < MaxPlayerNameLength; i++) {
+            var c = personaName[i];
+            if (char.IsControl(c)) { normalized.Append(' '); continue; }
+            if (char.IsHighSurrogate(c)) {
+                if (i + 1 >= personaName.Length || !char.IsLowSurrogate(personaName[i + 1]) ||
+                    normalized.Length + 2 > MaxPlayerNameLength) break;
+                normalized.Append(c).Append(personaName[++i]);
+                continue;
+            }
+            if (char.IsLowSurrogate(c)) continue;
+            normalized.Append(c);
+        }
+        var result = normalized.ToString().Trim();
+        return result.Length != 0 ? result : "Steam" + (steamId % 1000000).ToString("D6", CultureInfo.InvariantCulture);
+    }
 
     internal static bool TryId(string text, out ulong id) {
         id = 0;
@@ -15,6 +37,12 @@ internal static class SteamRoomRules {
             ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id != 0;
     }
 
+    internal static string BridgeSecret(Guid session, string password) {
+        using (var sha = SHA256.Create()) {
+            var input = Encoding.UTF8.GetBytes(session.ToString("N") + "|" + SteamBridgeProtocol.TrimPassword(password));
+            return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
+        }
+    }
     internal static string ConnectString(ulong lobby) => "+connect_lobby " + lobby.ToString(CultureInfo.InvariantCulture);
     internal static bool TryCommand(string command, out ulong lobby) => TryArguments(
         command != null && command.Length <= 1024 ? command.Split(new[] {' ', '\t', '\r', '\n'},

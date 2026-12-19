@@ -80,28 +80,43 @@ public sealed partial class RescueProbe {
         On.HutongGames.PlayMaker.Actions.NextFrameEvent.OnEnter += delay;
         On.HutongGames.PlayMaker.Actions.NextFrameEvent.OnUpdate += delayUpdate;
         try {
-        if (!authority) yield return Until(() => Has("flow.mawlek.woken"), "Mawlek wakes before later entrant");
+        if (!authority) yield return Until(() => Has("flow.mawlek.host-ready"), "host enters Mawlek room before second player");
         yield return RuleEnter(scene);
         var manager = Field<EntityManager>(engine.ClientManager, "_entityManager");
         Check(manager.IsSceneHost == authority, "Mawlek first entrant owns scene authority");
+        if (authority) Flag("flow.mawlek.host-ready");
         yield return Until(() => EntityReferences.Entities.Values.Any(e => e.Type == EntityType.BroodingMawlek), "native Mawlek registered");
         var entity = EntityReferences.Entities.Values.Single(e => e.Type == EntityType.BroodingMawlek);
         var body = authority ? entity.Object.Host : entity.Object.Client;
         var battle = Object.FindObjectsOfType<PlayMakerFSM>(true).Single(f => f.gameObject.scene.name == scene && f.FsmName == "Battle Control");
+        var trigger = body.GetComponentsInChildren<Collider2D>(true).SingleOrDefault(c => c.name == "Alert Range New" && c.isTrigger);
+        var gates = Object.FindObjectsOfType<PlayMakerFSM>(true).Where(f => f.gameObject.scene.name == scene && f.FsmName == "BG Control" &&
+            f.gameObject.name is "Battle Gate" or "Battle Gate 1").ToArray();
+        bool Blocks(PlayMakerFSM gate) => gate.GetComponentsInChildren<Collider2D>(true)
+            .Any(c => c.enabled && !c.isTrigger && c.gameObject.activeInHierarchy);
+        Check(trigger != null && trigger.isTrigger, "native Mawlek alert trigger exists");
+        Check(gates.Length == 2, "both native Mawlek entrance gates are present; actual=" + gates.Length);
+        var deferredBefore = LocalBarrierEvents.DeferredMawlekGateCloses;
         EncounterSchema(battle);
         foreach (var fsm in entity.Object.Host.GetComponents<PlayMakerFSM>()) EncounterSchema(fsm);
         var hero = HeroController.instance; hero.AffectedByGravity(false); hero.GetComponent<Rigidbody2D>().velocity = Vector2.zero;
         if (authority) {
+            yield return Until(() => Has("flow.mawlek.late-ready"), "second entrant waits in Mawlek room outside trigger");
             Check(battle.ActiveStateName == "Detect", "sleeping Mawlek does not start battle early");
             var receipts = entity.Object.Host.GetComponents<PlayMakerFSM>().SelectMany(f => f.FsmVariables.BoolVariables)
                 .Where(b => b.Name.StartsWith("HollowConnect Battle Start ")).ToArray();
             Check(receipts.Length > 0 && receipts.All(b => !b.Value), "sleeping snapshot has no native start receipts");
-            var alert = body.GetComponentsInChildren<Collider2D>(true).Single(c => c.name == "Alert Range New" && c.isTrigger);
-            Check(alert.enabled && alert.gameObject.activeInHierarchy, "native Mawlek alert trigger active");
-            hero.transform.position = alert.bounds.center; Physics2D.SyncTransforms();
+            Check(trigger.enabled && trigger.gameObject.activeInHierarchy, "native Mawlek alert trigger active");
+            hero.transform.position = trigger.bounds.center; Physics2D.SyncTransforms();
             yield return Until(() => battle.ActiveStateName == "Start" && body.GetComponent<HealthManager>() is { IsInvincible: false, hp: > 0 },
                 "native alert starts Mawlek battle");
+            yield return Until(() => gates.All(Blocks), "first entrant native Mawlek gates close");
             Flag("flow.mawlek.woken");
+        } else {
+            Check(trigger.enabled && trigger.gameObject.activeInHierarchy, "late entrant Mawlek alert trigger active before first wake");
+            Check(!trigger.OverlapPoint(hero.transform.position), "late entrant is already in the room but outside Mawlek trigger");
+            Check(gates.All(g => !Blocks(g)), "sleeping Mawlek gates are open for the second entrant");
+            Flag("flow.mawlek.late-ready");
         }
         if (resume != null) {
             yield return Until(() => entity.Object.Host.GetComponents<PlayMakerFSM>().SelectMany(f => f.FsmVariables.BoolVariables)
@@ -111,6 +126,16 @@ public sealed partial class RescueProbe {
             resume();
         }
         yield return Until(() => battle.ActiveStateName == "Start", "late snapshot starts native local Mawlek battle", 12);
+        if (authority) {
+            Check(gates.All(Blocks), "Mawlek first entrant keeps both gates physically closed");
+        } else {
+            Check(LocalBarrierEvents.DeferredMawlekGateCloses - deferredBefore >= gates.Length,
+                "remote Mawlek start deferred BG CLOSE for both late-player gates; actual=" + (LocalBarrierEvents.DeferredMawlekGateCloses - deferredBefore));
+            Log("MAWLEK LATE alertEnabled=" + trigger.enabled + " alertActive=" + trigger.gameObject.activeInHierarchy +
+                " alertBounds=" + trigger.bounds + " hero=" + hero.transform.position);
+            Check(gates.All(g => !Blocks(g)), "remote Mawlek start leaves both local gates physically passable; actual=" +
+                string.Join(",", gates.Select(g => g.name + ":" + g.ActiveStateName + ":blocked=" + Blocks(g))));
+        }
         Flag(role + ".flow.mawlek.started");
         yield return Until(() => Has(other + ".flow.mawlek.started"), "both local Mawlek battles started");
         if (authority) {
@@ -126,6 +151,7 @@ public sealed partial class RescueProbe {
         yield return new WaitForSecondsRealtime(.7f);
         Check(starts == 1 && battle.FsmVariables.FindFsmInt("Battle Enemies").Value == 1,
             "duplicate receipts do not restart or reset initialized native battle");
+        if (!authority) Check(gates.All(g => !Blocks(g)), "duplicate remote Mawlek receipts keep late entrant gates passable");
         if (authority) body.GetComponent<HealthManager>().ApplyExtraDamage(body.GetComponent<HealthManager>().hp);
         yield return Until(() => battle.ActiveStateName == "End", "native Mawlek completion reaches local End", 25);
         var shard = Object.FindObjectsOfType<PlayMakerFSM>(true).Single(f => f.gameObject.scene.name == scene && f.name == "Heart Piece" && f.FsmName == "Heart Container Control");

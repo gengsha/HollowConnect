@@ -10,18 +10,22 @@ $root=Split-Path -Parent $PSScriptRoot
 $version=if($CandidateVersion){$CandidateVersion}else{$ReleaseVersion}
 $taskChannel=if($CandidateVersion){'prerelease'}else{'release'}
 $taskRc2=$CandidateVersion -eq '0.3.2-rc2'
+$taskRc1=$CandidateVersion -eq '0.3.4-rc1'
 $taskFinal=!$CandidateVersion
 $task033=$version -eq '0.3.3'
-$taskRequiredCore=if($task033){10}elseif($taskFinal){355}elseif($taskRc2){353}elseif($CandidateVersion){13}else{15}
+$taskRequiredCore=if($task033){10}elseif($taskFinal){355}elseif($taskRc2){353}elseif($taskRc1){17}elseif($CandidateVersion){13}else{15}
 $taskRequiredCases=if($task033){
     'moving-dream','live-language'
     if($GameVersion -eq 'Legacy'){'menu-pointer'}
 }elseif($taskFinal){
     if($GameVersion -eq 'Unity6'){@('tp-retry','chat','camera-p4','camera-p5','status','skin-atlas')}
     else{@('status-linked','skin-ck')}
-}elseif($taskRc2){@('f8-return','f8-travel','f8-landing','final-native-host-013','final-native-guest-013','final-lifecycle-host-013','final-lifecycle-guest-013','final-boss-013','final-boss-late-013','final-grimm-host-013','final-grimm-guest-013','final-rescue-013','final-death-story-013','final-full-013','final-join-013','fk-missed-wake','shade-soul-wake')}elseif($CandidateVersion){@('green-host','garden05','garden10','shade-soul')}else{@('menus','blackwave-host','blackwave-guest','defender')}
+}elseif($taskRc2){@('f8-return','f8-travel','f8-landing','final-native-host-013','final-native-guest-013','final-lifecycle-host-013','final-lifecycle-guest-013','final-boss-013','final-boss-late-013','final-grimm-host-013','final-grimm-guest-013','final-rescue-013','final-death-story-013','final-full-013','final-join-013','fk-missed-wake','shade-soul-wake')
+}elseif($taskRc1){if($GameVersion -eq 'Unity6'){@('connection-menu','steam-native','mawlek-late')}else{@()}}
+elseif($CandidateVersion){@('green-host','garden05','garden10','shade-soul')}
+else{@('menus','blackwave-host','blackwave-guest','defender')}
 $taskRequiredFullMatrix=$taskRc2
-$taskValidationScope=if($taskFinal){'Core, installer and scoped dual-client checks. See the release validation record for each profile.'}elseif($taskRc2){'353 core checks, the 12-case room matrix, three teammate-warp checks and two boss-wake checks per profile'}elseif($CandidateVersion){'related core and four native encounter rooms per profile'}else{'related core, installer, menus and two native blackwave routes per profile'}
+$taskValidationScope=if($taskFinal){'Core, installer and scoped dual-client checks. See the release validation record for each profile.'}elseif($taskRc2){'353 core checks, the 12-case room matrix, three teammate-warp checks and two boss-wake checks per profile'}elseif($taskRc1){'17 directly related core checks; three scoped Unity6 dual-client cases. Legacy is build/core-only because no Legacy isolated game copies are present.'}elseif($CandidateVersion){'related core and four native encounter rooms per profile'}else{'related core, installer, menus and two native blackwave routes per profile'}
 if(!$SteamModule -or !$UserRequestedRelease){throw "$version delivery requires the requested release mode and tested Steam module."}
 $taskName="HollowConnect-$version"+$(if($GameVersion -eq 'Unity6'){'-unity6'})
 $package=Join-Path $root "dist/$taskName"
@@ -35,7 +39,7 @@ if($taskEvidence.version -ne $version -or $taskEvidence.core.passed -ne $taskReq
     $taskEvidence.fullMatrixRerun -ne $taskRequiredFullMatrix -or $taskEvidence.retestOmitted -ne $false -or
     $taskAuth.version -ne $version -or $taskAuth.releaseChannel -ne $taskChannel -or !$taskAuth.userRequest -or
     $taskAuth.fullMatrixRerun -ne $taskRequiredFullMatrix -or $taskAuth.retestOmitted -ne $false){throw 'Incomplete scoped release evidence'}
-if($taskRc2 -or $taskFinal){
+if($taskRc2 -or $taskRc1 -or $taskFinal){
     $taskBlockerPath="docs/evidence/runtime-blockers-$version.json"
     if($taskAuth.action -ne 'publish-github-release' -or !$taskAuth.blockerLedgerSha256 -or
         $taskAuth.blockerLedgerSha256 -ne (Get-FileHash "$root/$taskBlockerPath").Hash){throw 'Release authorization does not bind the current issue ledger'}

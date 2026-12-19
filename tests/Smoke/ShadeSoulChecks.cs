@@ -26,7 +26,8 @@ public sealed partial class ProgressProbe {
         }
         yield return ResourceBarrier("shade-key",60);
         var first=Environment.GetEnvironmentVariable("HOLLOWCONNECT_BLACKWAVE_FIRST") ?? "host";
-        var entryOrder=Environment.GetEnvironmentVariable("HOLLOWCONNECT_SHADE_ENTRY_ORDER");
+        var deathReentry=Environment.GetEnvironmentVariable("HOLLOWCONNECT_SHADE_DEATH_REENTRY")=="1";
+        var entryOrder=deathReentry?null:Environment.GetEnvironmentVariable("HOLLOWCONNECT_SHADE_ENTRY_ORDER");
         var early=entryOrder=="before-snapshot" && role==first;
         Action commitSnapshot=null;
         using var snapshotDelay=entryOrder!=null?new Hook(typeof(ClientManager).GetMethod("OnPlayerAlreadyInScene",BindingFlags.Instance|BindingFlags.NonPublic),
@@ -119,10 +120,120 @@ public sealed partial class ProgressProbe {
         Mark("SHADE MOTION travel="+travel+" frames="+frames+" states="+string.Join(",",states)+" hp="+visible.GetComponent<HealthManager>().hp);
         ResourceCheck(travel>2 && frames>100 && states.Count>3,"Soul Warrior moves throughout thirty-second native combat");
         ResourceCheck(EntityReferences.Entities.Values.Any(e=>e.Type==EntityType.Folly && (e.IsNativeAuthority?e.Object.Host:e.Object.Client).activeInHierarchy),"native random-child Folly summon is visible on this endpoint");
+        if (deathReentry) { yield return ShadeDeathReentry(); yield break; }
         Mark("PASS SHADE SOUL Elegant Key -> Ruins1_31b -> Soul Warrior travel="+travel+" frames="+frames+" states="+string.Join(",",states));
         GetComponent<RouteFrameRecorder>()?.Finish();
     }
 
+    private IEnumerator ShadeDeathReentry() {
+        const string arena = "Ruins1_31b";
+        var oldArena = UnityEngine.SceneManagement.SceneManager.GetSceneByName(arena);
+        ResourceCheck(oldArena.IsValid() && oldArena.isLoaded, "captured loaded Soul Sanctum arena before death");
+        var oldHandle = oldArena.handle;
+        var arenaUnloaded = false;
+        UnityEngine.Events.UnityAction<UnityEngine.SceneManagement.Scene> onUnloaded = scene => {
+            if (scene.handle == oldHandle) arenaUnloaded = true;
+        };
+        UnityEngine.SceneManagement.SceneManager.sceneUnloaded += onUnloaded;
+        try {
+            var destination = PlayerData.instance.GetString("respawnScene");
+            if (string.IsNullOrEmpty(destination)) destination = "Town";
+            var battleBefore = Object.FindObjectsOfType<PlayMakerFSM>(true)
+                .Single(f => f.gameObject.scene.name == arena && f.FsmName == "Battle Control");
+            var bossBefore = EntityReferences.Entities.Values.Single(e => e.Type == EntityType.SoulWarrior)
+                .Object.Host.GetComponent<HealthManager>();
+            Mark("SHADE DEATH before scene=" + GameManager.instance.sceneName + " bench=" + destination +
+                " battle=" + battleBefore.ActiveStateName + " enemies=" + battleBefore.FsmVariables.FindFsmInt("Battle Enemies").Value +
+                " bossHp=" + bossBefore.hp);
+
+            HeroController.instance.takeNoDamage = false;
+            PlayerData.instance.SetInt("health", 0);
+            HeroController.instance.StartCoroutine((IEnumerator)typeof(HeroController)
+                .GetMethod("Die", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(HeroController.instance, null));
+            yield return Until(() => runtime.Down, "player dies in active Soul Sanctum encounter", 20);
+            if (Has(role + ".failed")) yield break;
+            typeof(CoopRuntime).GetMethod("RequestPersonalReturn", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(runtime, null);
+            yield return Until(() => arenaUnloaded && !runtime.Down && !runtime.Returning && !runtime.Resetting && runtime.Playable &&
+                GameManager.instance.sceneName == destination && !GameManager.instance.IsInSceneTransition && engine.ClientManager.SceneSnapshotReady,
+                "native death unloads Soul Sanctum and returns player to personal bench", 60);
+            if (Has(role + ".failed")) yield break;
+            Mark("SHADE DEATH returned scene=" + GameManager.instance.sceneName + " oldArenaHandle=" + oldHandle +
+                " arenaUnloaded=" + arenaUnloaded + " atBench=" + PlayerData.instance.GetBool("atBench"));
+            Flag(role + ".shade-death-returned");
+            var other = host ? "guest" : "host";
+            yield return Until(() => Has(other + ".shade-death-returned"), "both players return from the dead encounter", 60);
+            if (Has(role + ".failed")) yield break;
+
+            if (PlayerData.instance.GetBool("atBench")) {
+                yield return Until(() => Object.FindObjectsOfType<PlayMakerFSM>(true)
+                    .Any(f => f.FsmName == "Bench Control" && f.ActiveStateName == "Resting"),
+                    "native returned bench finishes resting", 20);
+                if (Has(role + ".failed")) yield break;
+                var frame = Time.frameCount + 1;
+                using (new MonoMod.RuntimeDetour.Hook(typeof(InControl.OneAxisInputControl).GetProperty("WasPressed").GetGetMethod(),
+                    new Func<Func<InControl.OneAxisInputControl, bool>, InControl.OneAxisInputControl, bool>((orig, control) =>
+                        ReferenceEquals(control, InputHandler.Instance.inputActions.jump) ? Time.frameCount == frame : orig(control))))
+                using (new MonoMod.RuntimeDetour.Hook(typeof(InControl.OneAxisInputControl).GetProperty("IsPressed").GetGetMethod(),
+                    new Func<Func<InControl.OneAxisInputControl, bool>, InControl.OneAxisInputControl, bool>((orig, control) =>
+                        ReferenceEquals(control, InputHandler.Instance.inputActions.jump) ? Time.frameCount >= frame : orig(control))))
+                    yield return new WaitForSecondsRealtime(.15f);
+                yield return Until(() => !PlayerData.instance.GetBool("atBench") && HeroController.instance.acceptingInput &&
+                    !HeroController.instance.controlReqlinquished, "player stands from native bench before returning", 20);
+                if (Has(role + ".failed")) yield break;
+            }
+
+            GameManager.instance.BeginSceneTransition(new GameManager.SceneLoadInfo {
+                SceneName = "Ruins1_31", EntryGateName = "right1", WaitForSceneTransitionCameraFade = true
+            });
+            yield return Until(() => AliveScene("Ruins1_31") && engine.ClientManager.SceneSnapshotReady,
+                "player returns to Soul Sanctum outer room", 45);
+            if (Has(role + ".failed")) yield break;
+            Freeze();
+            TransitionPoint.lastEntered = "right2";
+            GameManager.instance.BeginSceneTransition(new GameManager.SceneLoadInfo {
+                SceneName = arena, EntryGateName = "right2", Visualization = GameManager.SceneLoadVisualizations.Default,
+                WaitForSceneTransitionCameraFade = true
+            });
+            yield return Until(() => AliveScene(arena) && engine.ClientManager.SceneSnapshotReady,
+                "both players re-enter the Elegant Key arena after death", 45);
+            if (Has(role + ".failed")) yield break;
+            Freeze();
+            var newArena = UnityEngine.SceneManagement.SceneManager.GetSceneByName(arena);
+            ResourceCheck(arenaUnloaded && newArena.IsValid() && newArena.isLoaded && newArena.handle != oldHandle,
+                "death and return reload a fresh Soul Sanctum scene instance");
+
+            var battle = Object.FindObjectsOfType<PlayMakerFSM>(true).Single(f => f.gameObject.scene.name == arena && f.FsmName == "Battle Control");
+            var area = battle.GetComponent<Collider2D>().bounds;
+            HeroController.instance.transform.position = new Vector3(area.center.x, area.min.y + 2.2f, 0);
+            HeroController.instance.GetComponent<Rigidbody2D>().velocity = Vector2.zero;
+            Physics2D.SyncTransforms();
+            yield return Until(() => battle.ActiveStateName == "Battling" && battle.FsmVariables.FindFsmInt("Battle Enemies").Value > 0,
+                "native Soul Warrior encounter starts after death re-entry", 20);
+            if (Has(role + ".failed")) yield break;
+
+            var entity = EntityReferences.Entities.Values.Single(e => e.Type == EntityType.SoulWarrior);
+            var restored = entity.IsNativeAuthority ? entity.Object.Host : entity.Object.Client;
+            var bossIndex = entity.GetClientFsms().FindIndex(f => f.FsmName == "Mage Knight");
+            var snapshots = Field<System.Collections.Generic.List<FsmSnapshot>>(entity, "_fsmSnapshots");
+            string WakeState() => bossIndex >= 0 && bossIndex < snapshots.Count ? snapshots[bossIndex].CurrentState : "";
+            yield return Until(() => restored != null && restored.activeInHierarchy &&
+                restored.GetComponent<HealthManager>() is { isDead: false, hp: > 0 } &&
+                !string.IsNullOrEmpty(WakeState()) && WakeState() is not ("Init" or "Sleep") &&
+                restored.GetComponentsInChildren<Renderer>().Any(r => r.enabled && !r.forceRenderingOff),
+                "live visible awake Soul Warrior snapshot returns on both clients after player death", 20);
+            if (Has(role + ".failed")) yield break;
+            var wakeState = WakeState();
+            var enemies = battle.FsmVariables.FindFsmInt("Battle Enemies").Value;
+            Mark("SHADE DEATH REENTRY scene=" + GameManager.instance.sceneName + " newArenaHandle=" + newArena.handle +
+                " battle=" + battle.ActiveStateName + " enemies=" + enemies + " bossHp=" + restored.GetComponent<HealthManager>().hp +
+                " bossState=" + wakeState);
+            ResourceCheck(battle.ActiveStateName == "Battling" && enemies > 0,
+                "re-entered Soul Sanctum is not locked in an empty encounter");
+            Flag(role + ".shade-death-reentry-pass");
+        } finally {
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded -= onUnloaded;
+        }
+    }
     private void DumpShadeRewardObjects(string label) {
         Mark("SHADE REWARD DUMP " + label);
         foreach (var fsm in Object.FindObjectsOfType<PlayMakerFSM>(true).Where(f => f.gameObject.scene.name == "Ruins1_31b")) {

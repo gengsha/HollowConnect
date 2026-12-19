@@ -13,13 +13,14 @@ using UnityEngine.UI;
 namespace HollowConnect.Steam;
 
 internal sealed partial class SteamRoomRuntime {
-    private MenuScreen roomMenu;
-    private Text roomStatus;
-    private InputField nameInput;
-    private MenuButton nameRow, hostButton, friendsButton, inviteButton, leaveButton, pendingButton, ignoreButton, pageButton, backButton;
+    private MenuScreen roomMenu, hostConfigMenu;
+    private Text roomStatus, playerNameText;
+    private InputField roomPasswordInput;
+    private MenuButton passwordRow;
+    private MenuButton hostButton, friendsButton, inviteButton, leaveButton, pendingButton, ignoreButton, pageButton, backButton;
     private readonly List<MenuButton> roomRows = new(), friendButtons = new();
     private readonly List<(ulong Lobby, string Name)> friendRooms = new();
-    private bool roomOpenRequested, roomUiBusy, showFriends;
+    private bool roomOpenRequested, roomUiBusy, showFriends, hostConfigWasVisible;
     private int friendsPage;
     private double nextUiRefresh, nextFriendsRefresh;
     internal bool Visible {
@@ -32,9 +33,10 @@ internal sealed partial class SteamRoomRuntime {
         if (roomMenu != null) { gateway?.SetMenu(roomMenu); return; }
         var builder = MenuUtils.CreateMenuBuilder("Steam 联机");
         roomStatus = NativeConnectionMenu.Text(builder, "Room status", status, 270, 100, 28);
-        nameInput = NativeConnectionMenu.Input(builder, "Steam username", "玩家名", username, 160, 20,
-            CloseRoomMenu, (_, _, c) => char.IsLetterOrDigit(c) ? c : '\0', value => username = value);
-        nameRow = nameInput.transform.parent.GetComponent<MenuButton>(); roomRows.Add(nameRow);
+        playerNameText = NativeConnectionMenu.Text(builder, "Steam player name", "Steam 玩家名：等待 Steam", 160, 50, 24);
+        roomPasswordInput = NativeConnectionMenu.Input(builder, "Steam room password", "Steam 房间密码（可选）", "", 205, 64,
+            CloseRoomMenu, null, null, concealed: true);
+        passwordRow = roomPasswordInput.transform.parent.GetComponent<MenuButton>(); roomRows.Add(passwordRow);
         MenuButton Add(string id, string label, float y, Action action) {
             var button = NativeConnectionMenu.Button(builder, id, label, y, () => Guard(action), CloseRoomMenu);
             roomRows.Add(button); return button;
@@ -94,6 +96,10 @@ internal sealed partial class SteamRoomRuntime {
         } finally { roomUiBusy = false; }
     }
     private void UpdateRoomMenu() {
+        if (phase == Phase.ConfiguringHost && UIManager.instance != null) {
+            if (UIManager.instance.currentDynamicMenu == hostConfigMenu) hostConfigWasVisible = true;
+            else if (hostConfigWasVisible) CancelHostConfiguration();
+        }
         if (roomOpenRequested && ExternalConnectionGateway.AtTitle) OpenRoomMenu();
         if (!Visible || Now < nextUiRefresh) return;
         nextUiRefresh = Now + .25;
@@ -107,13 +113,15 @@ internal sealed partial class SteamRoomRuntime {
         void Display(MenuButton button, bool visible, bool enabled = true) {
             button.gameObject.SetActive(visible); button.interactable = enabled;
         }
-        Display(nameRow, !Busy && !pending); nameInput.interactable = !Busy && !pending;
+        if (ready && !Busy) username = SteamRoomRules.NormalizePlayerName(SteamFriends.GetPersonaName(), local.m_SteamID);
+        NativeConnectionMenu.SetText(playerNameText, "Steam 玩家名：" + (username.Length == 0 ? "等待 Steam" : username));
         Display(hostButton, !Busy && !pending, available);
+        Display(passwordRow, !Busy, available);
         Display(friendsButton, !Busy && !pending, ready);
         NativeConnectionMenu.SetLabel(friendsButton, showFriends ? "收起好友房间" : "查看好友主持的游戏");
         Display(inviteButton, Busy && hosting && phase == Phase.Playing, ready && lobby.m_SteamID != 0);
         Display(leaveButton, Busy);
-        NativeConnectionMenu.SetLabel(leaveButton, phase == Phase.SelectingSave ? "取消创建" : "离开 Steam 房间");
+        NativeConnectionMenu.SetLabel(leaveButton, phase is Phase.ConfiguringHost or Phase.SelectingSave ? "取消创建" : "离开 Steam 房间");
         Display(pendingButton, pending, available);
         Display(ignoreButton, pending);
         friendsPage = Math.Min(friendsPage, Math.Max(0, (friendRooms.Count - 1) / 3));

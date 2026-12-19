@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using GlobalEnums;
@@ -251,14 +251,22 @@ internal partial class UiManager : IUiManager {
         _connectInterface.StartHostButtonPressed += (username, port) => {
             _returnToExternalMenu = false;
             if (ExternalConnectionReserved?.Invoke() == true) return;
-            OpenSaveSlotSelection(saveSelected => {
-                if (!saveSelected) {
-                    return;
-                }
-
+            void OpenSaveSelection() => OpenSaveSlotSelection(saveSelected => {
+                if (!saveSelected) return;
                 RequestServerStartHostEvent?.Invoke(port);
                 RequestClientConnectEvent?.Invoke(LocalhostAddress, port, username, true);
             });
+            void ReturnToConnectionMenuThenSelectSave() => UM.StartCoroutine(ReturnThenSelectSave());
+            IEnumerator ReturnThenSelectSave() {
+                UM.UIGoToDynamicMenu(_connectMenu);
+                yield return new WaitUntil(() => UM.currentDynamicMenu == _connectMenu &&
+                    UM.menuState == MainMenuState.DYNAMIC_MENU && IH.acceptingInput);
+                OpenSaveSelection();
+            }
+            var buildHostConfiguration = CoopContext.HostRoomConfigurationMenu;
+            var configuration = buildHostConfiguration?.Invoke(_connectMenu, ReturnToConnectionMenuThenSelectSave);
+            if (configuration == null) OpenSaveSelection();
+            else UM.UIGoToDynamicMenu(configuration);
         };
 
         _connectInterface.ConnectButtonPressed += (address, port, username) => {

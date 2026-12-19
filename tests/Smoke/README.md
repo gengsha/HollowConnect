@@ -303,7 +303,7 @@ Boss倒地索敌专项：构建一次Smoke，再运行 `Run-Boss-Targets.ps1 -Pr
 `Run-Two.ps1 -RunName 'native-menus-example' -Mode connection-menu -SteamModule -NoBuild`
 检查主菜单独立的「局域网联机」与「Steam 联机」、原生导航、中文输入和焦点、取消主持选档返回，
 并保存游戏相机截图。去掉 `-SteamModule` 检查可选模块缺席时的局域网菜单与导航。
-好友房间分页使用明确标记的显示测试数据，不发邀请、不尝试加入。
+Steam 页面还检查隐藏的 IME 安全密码输入框。房主规则页的继续按钮在英文／日文间切换时保持正确翻译；好友分页使用显示测试数据，不发邀请、不尝试加入。
 
 `Run-Two.ps1 -RunName 'steam-native-20261102-a' -Mode steam-native -SteamModule -NoBuild` 检查游戏原生 Steam
 初始化、真实单账号大厅创建／退出、好友加入状态、本地原生 SocketPair 双向收发及资源清理。

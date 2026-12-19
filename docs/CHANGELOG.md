@@ -1,6 +1,6 @@
 # 版本记录
 
-[0.3.3 更新说明](UPDATE-0.3.3.md) · [0.3.2 更新说明](UPDATE-0.3.2.md)
+[0.3.4-rc1 预览更新说明](UPDATE-0.3.4-rc1.md) · [0.3.3 更新说明](UPDATE-0.3.3.md) · [0.3.2 更新说明](UPDATE-0.3.2.md)
 
 此前候选版见 [0.3.2-rc2 更新说明](UPDATE-0.3.2-rc2.md)：修复非房主无法通过 F8 传送到队友，并保留 0.3.2-rc1 的 Boss 唤醒修复。此前 [0.3.1 更新说明](UPDATE-0.3.1.md) 保留 Legacy／Unity6 双版本、Steam 好友联机预览及玩法修复。更早版本与逐版 Release 见 [GitHub Releases](https://github.com/gengsha/HollowConnect/releases)。
 

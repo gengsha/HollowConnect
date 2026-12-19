@@ -79,7 +79,7 @@ Boss 伤害占比榜（房主）	Boss damage ranking (host)	ボスへのダメ�
 Boss 索敌模式（房主）	Boss targeting (host)	ボスの標的選択（ホスト）
 原版	Original	通常
 灵活	Flexible	柔軟
-默认灵活。Boss 优先锁定同房最近的存活玩家，至少保持 4 秒，只在空闲或追逐时切换到近 25% 的玩家。目标倒地或离房时立即重选。房主可在开房前切回原版。	Flexible by default. The boss locks onto the nearest living player in the room for at least 4 seconds. While idle or chasing, it can switch to someone 25% closer. It picks a new target immediately if the current one falls or leaves. The host can choose Original before opening the room.	初期設定は柔軟です。ボスは同じ部屋で最も近い生存者を4秒以上狙います。待機中か追跡中に限り、25%以上近い相手に切り替えます。標的が倒れるか部屋を出ると、すぐに選び直します。ホストは部屋を開く前に通常へ戻せます。
+默认灵活。Boss 优先锁定同房最近的存活玩家，至少保持 1.5 秒，只在空闲或追逐时切换到近 25% 的玩家。目标倒地或离房时立即重选。房主可在开房前切回原版。	Flexible by default. The boss locks onto the nearest living player in the room for at least 1.5 seconds. While idle or chasing, it can switch to someone 25% closer. It picks a new target immediately if the current one falls or leaves. The host can choose Original before opening the room.	初期設定は柔軟です。ボスは同じ部屋で最も近い生存者を1.5秒以上狙います。待機中か追跡中に限り、25%以上近い相手に切り替えます。標的が倒れるか部屋を出ると、すぐに選び直します。ホストは部屋を開く前に通常へ戻せます。
 暗影救援（房主）	Shade rescue (host)	影による救援（ホスト）
 击破暗影后一血复活，救人者获得 33 点灵魂；按 	Break a teammate's shade to revive them with one mask; the rescuer gains 33 Soul. Press 	仲間の影を倒すとHP1で復活し、救援者はソウルを33得ます。
  放弃。Boss房内无人能继续战斗时，本场失败，不等待赶路队友。开房前设置。	 to give up. If nobody can fight in the boss room, the attempt fails without waiting for teammates outside. Set before hosting.	 で救援を諦めます。ボス部屋で戦える人がいなくなると、部屋の外の仲間を待たずに失敗となります。部屋を作る前に設定してください。
@@ -144,7 +144,6 @@ Steam 联机（F10）	Steam multiplayer (F10)	Steamマルチプレイ（F10）
 创建好友房间，邀请好友或加入好友主持的游戏。	Create a friends-only room, invite friends or join a friend's game.	フレンド用の部屋を作成し、招待するか、フレンドのゲームに参加します。
 等待游戏的 Steam 服务	Waiting for the game's Steam service	ゲームのSteamサービスを待っています
 游戏的 Steam 服务已关闭	The game's Steam service has stopped	ゲームのSteamサービスが停止しました
-请从 Steam 启动空洞骑士并保持在线	Launch Hollow Knight through Steam and stay online	SteamからHollow Knightを起動し、オンラインにしてください
 Steam 已离线或游戏 App ID 不匹配	Steam is offline or the game App ID differs	Steamがオフラインか、ゲームのApp IDが一致しません
 Steam 尚未在线登录，或不是 Steam 版空洞骑士	Steam is not signed in online, or this is not the Steam version	Steamがオンラインでログインしていないか、Steam版ではありません
 Steam 已就绪	Steam ready	Steamの準備ができました
@@ -177,6 +176,10 @@ Steam 桥接线程仍在结束，请稍候	Steam bridge is still stopping. Pleas
 已关闭	Closed	終了しました
 Steam 联机	Steam multiplayer	Steamマルチプレイ
 玩家名	Player name	プレイヤー名
+Steam 玩家名：{0}	Steam name: {0}	Steam名：{0}
+Steam 房间密码（可选）	Steam room password (optional)	Steamの部屋のパスワード（任意）
+房主开房配置	Host room settings	ホスト設定
+确认配置并进入选档	Confirm settings and choose save	設定を確認してセーブを選択
 创建好友房间	Create friends room	フレンド用の部屋を作成
 加入邀请的房间	Join invited room	招待された部屋に参加
 邀请 Steam 好友	Invite Steam friends	Steamフレンドを招待

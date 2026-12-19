@@ -20,8 +20,38 @@ public sealed class SteamNativeProbe : MonoBehaviour {
     private SteamRoomRuntime runtime;
     private string LogPath => Path.Combine(root, role + ".log");
     private void Mark(string text) => File.AppendAllText(LogPath, DateTime.UtcNow.ToString("O") + " " + text + "\n");
+    private string MenuDiagnostic() {
+        var ui = UIManager.instance;
+        var gm = GameManager.instance;
+        var menu = ui != null ? ui.currentDynamicMenu : null;
+        var menuName = menu != null ? menu.name : "<null>";
+        var phase = runtime != null ? runtime.GetType().GetField("phase", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(runtime)?.ToString() : "<no runtime>";
+        var roomMenu = runtime != null ? Field<MenuScreen>(runtime, "roomMenu") : null;
+        var config = runtime != null ? Field<MenuScreen>(runtime, "hostConfigMenu") : null;
+        return "gameState=" + (gm != null ? gm.gameState.ToString() : "<no game>") +
+            "; scene=" + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name +
+            "; inTransition=" + (gm != null && gm.IsInSceneTransition) +
+            "; uiState=" + (ui != null ? ui.uiState.ToString() : "<no UI>") +
+            "; menuState=" + (ui != null ? ui.menuState.ToString() : "<no UI>") +
+            "; currentDynamicMenu=" + menuName +
+            "; dynamicMenuActive=" + (menu != null && menu.gameObject.activeInHierarchy) +
+            "; menusAnimating=" + (ui != null && ui.IsAnimatingMenus) +
+            "; inputAccepting=" + (InputHandler.Instance != null && InputHandler.Instance.acceptingInput) +
+            "; pauseAllowed=" + (InputHandler.Instance != null && InputHandler.Instance.pauseAllowed) +
+            "; runtimeVisible=" + (runtime != null && runtime.Visible) +
+            "; runtimePhase=" + phase +
+            "; roomMenuActive=" + (roomMenu != null && roomMenu.gameObject.activeInHierarchy) +
+            "; configActive=" + (config != null && config.gameObject.activeInHierarchy) +
+            "; roomUiBusy=" + (runtime != null && Field<bool>(runtime, "roomUiBusy")) +
+            "; gatewayIdle=" + (ExternalConnectionGateway.Current != null && ExternalConnectionGateway.Current.IsIdle);
+    }
     private void Check(bool value, string reason) {
-        if (!value) { File.WriteAllText(Path.Combine(root, role + ".failed"), reason); throw new Exception(reason); }
+        if (!value) {
+            var detail = (reason == "Steam host configuration continues to native save selection" || reason == "F10 action opens native Steam menu during play") ? " | " + MenuDiagnostic() : "";
+            File.WriteAllText(Path.Combine(root, role + ".failed"), reason + detail);
+            Mark("FAIL " + reason + detail);
+            throw new Exception(reason + detail);
+        }
         Mark("PASS " + reason);
     }
     private static T Field<T>(object target, string name) => (T)target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(target);
@@ -51,30 +81,32 @@ public sealed class SteamNativeProbe : MonoBehaviour {
             Mark("FINAL PASS game-owned Steam subsystem and native loopback sockets");
             File.WriteAllText(Path.Combine(root, role + ".done"), "pass"); yield break;
         }
-        typeof(SteamRoomRuntime).GetField("username", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(runtime, "SteamFixture");
+        var expectedSteamName = SteamRoomRules.NormalizePlayerName(SteamFriends.GetPersonaName(), SteamUser.GetSteamID().m_SteamID);
+        Check(Field<string>(runtime, "username") == expectedSteamName, "Steam player name comes from the current Steam persona");
         var nativeMenu = Environment.GetEnvironmentVariable("HOLLOWCONNECT_STEAM_NATIVE_MENU") == "1";
         if (nativeMenu) {
             var entry = UIManager.instance.mainMenuButtons.GetComponentsInChildren<MenuButton>(true).Single(b => b.name == "StartSteamMultiplayerButton");
             ExecuteEvents.Execute(entry.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
             yield return Until(() => runtime.Visible && InputHandler.Instance.acceptingInput, "Steam title entry opens native room menu");
             var menu = Field<MenuScreen>(runtime, "roomMenu");
-            Field<InputField>(runtime, "nameInput").text = "SteamFixture";
+            Check(Field<Text>(runtime, "playerNameText").text.Contains(expectedSteamName), "Steam menu displays the profile persona");
             var create = Field<MenuButton>(runtime, "hostButton");
+            Field<InputField>(runtime, "roomPasswordInput").text = "rc1-fixture";
             ExecuteEvents.Execute(create.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
-            yield return Until(() => UIManager.instance.menuState == GlobalEnums.MainMenuState.SAVE_PROFILES && InputHandler.Instance.acceptingInput,
-                "native create button opens native save menu");
+            yield return ConfirmHostConfiguration();
             var engine = (Hkmp.Game.GameManager)Modding.ModHooks.GetMod("HKMP").GetType().GetField("_gameManager", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(Modding.ModHooks.GetMod("HKMP"));
             var ui = Field<Hkmp.Ui.UiManager>(engine.ClientManager, "_uiManager");
             var back = Field<EventTrigger>(ui, "_saveMenuBackTrigger");
             ExecuteEvents.Execute(back.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+
             yield return Until(() => runtime.Visible && UIManager.instance.currentDynamicMenu == menu && InputHandler.Instance.acceptingInput && ExternalConnectionGateway.Current.IsIdle,
                 "cancelled Steam host returns to its native Steam page");
             Check(!ExternalConnectionGateway.Current.ClientActive && !ExternalConnectionGateway.Current.ServerActive, "Steam menu cancellation leaves no server or client");
             yield return Until(() => create.gameObject.activeInHierarchy && create.IsInteractable(), "native create button is available after cancellation");
+            Field<InputField>(runtime, "roomPasswordInput").text = "rc1-fixture";
             ExecuteEvents.Execute(create.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
         } else Invoke("Host");
-        yield return Until(() => UIManager.instance.menuState == GlobalEnums.MainMenuState.SAVE_PROFILES &&
-            InputHandler.Instance.acceptingInput, "Steam host waits in native save menu");
+        yield return ConfirmHostConfiguration();
         GameManager.instance.profileID = 99;
         GameManager.instance.StartNewGame(false, false);
         StartCoroutine(SkipOpening());
@@ -100,6 +132,7 @@ public sealed class SteamNativeProbe : MonoBehaviour {
                 "Steam game is ready for native pause menu");
             Mark("Native pause prerequisites ready; UI=" + UIManager.instance.uiState + "/" + UIManager.instance.menuState);
             Invoke("ToggleRoomMenu");
+
             yield return Until(() => runtime.Visible && InputHandler.Instance.acceptingInput, "F10 action opens native Steam menu during play");
             Check(Field<MenuButton>(runtime, "inviteButton").gameObject.activeSelf && ExternalConnectionGateway.Current.IsConnected,
                 "native invite control is available while room remains connected");
@@ -126,7 +159,19 @@ public sealed class SteamNativeProbe : MonoBehaviour {
         File.WriteAllText(Path.Combine(root, "host.native-complete"), "pass");
         Mark("FINAL PASS"); File.WriteAllText(Path.Combine(root, role + ".done"), "pass");
     }
-    private IEnumerator SkipOpening() {
+    private IEnumerator ConfirmHostConfiguration() {
+        var config = Field<MenuScreen>(runtime, "hostConfigMenu");
+        yield return Until(() => config != null && UIManager.instance.currentDynamicMenu == config &&
+            UIManager.instance.menuState == GlobalEnums.MainMenuState.DYNAMIC_MENU && InputHandler.Instance.acceptingInput,
+            "Steam host opens HollowConnect room configuration");
+        Check(Field<string>(runtime, "roomPassword") == Field<InputField>(runtime, "roomPasswordInput").text,
+            "Steam host binds the configured room password");
+        var confirm = config.GetComponentsInChildren<MenuButton>(true).Single(b => b.name == "BackButton");
+        Check(confirm.GetComponentInChildren<Text>(true).text.Contains("确认配置并进入选档"), "Steam host configuration has an explicit continue action");
+        ExecuteEvents.Execute(confirm.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+        yield return Until(() => UIManager.instance.menuState == GlobalEnums.MainMenuState.SAVE_PROFILES && InputHandler.Instance.acceptingInput,
+            "Steam host configuration continues to native save selection");
+    }    private IEnumerator SkipOpening() {
         var deadline = Time.realtimeSinceStartup + 90;
         while (Time.realtimeSinceStartup < deadline) {
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Opening_Sequence") GameManager.instance.SkipCutscene();

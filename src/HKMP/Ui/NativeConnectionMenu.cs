@@ -51,7 +51,7 @@ internal static class NativeConnectionMenu {
             cursorRect.anchorMin = cursorRect.anchorMax = new Vector2(.5f, .5f);
             cursorRect.anchoredPosition = new Vector2(nameAndX.Item2, 0);
         }
-        var field = new GameObject("Input", typeof(RectTransform), typeof(CanvasRenderer), typeof(InputField));
+        var field = new GameObject("Input", typeof(RectTransform), typeof(CanvasRenderer), typeof(ImeSafeInputField));
         field.transform.SetParent(row.transform, false);
         var rect = (RectTransform)field.transform;
         rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
@@ -64,7 +64,7 @@ internal static class NativeConnectionMenu {
         text.resizeTextForBestFit = true; text.resizeTextMinSize = 20; text.resizeTextMaxSize = 36;
         text.rectTransform.anchorMin = Vector2.zero; text.rectTransform.anchorMax = Vector2.one;
         text.rectTransform.offsetMin = new Vector2(8, 0); text.rectTransform.offsetMax = new Vector2(-8, 0);
-        input = field.GetComponent<InputField>();
+        input = field.GetComponent<ImeSafeInputField>();
         input.textComponent = text; input.targetGraphic = text;
         input.characterLimit = limit; input.lineType = InputField.LineType.SingleLine;
         input.shouldActivateOnSelect = false; input.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -72,6 +72,9 @@ internal static class NativeConnectionMenu {
         if (changed != null) input.onValueChanged.AddListener(v => changed(v));
         field.AddComponent<NativeConnectionInput>().Initialize(row, input, concealed);
         return input;
+    }
+    internal static void SetText(Text text, string value) {
+        if (text != null && text.text != value) text.text = value;
     }
     internal static void SetLabel(MenuButton button, string label) {
         var text = button.GetComponentInChildren<Text>(true);
@@ -100,6 +103,32 @@ internal static class NativeConnectionMenu {
         if (screen != null && screen.gameObject.activeInHierarchy && target != null && target.IsActive() && target.IsInteractable() &&
             EventSystem.current != null && EventSystem.current.currentSelectedGameObject == previous)
             target.Select();
+    }
+}
+
+// Keep IME candidate navigation inside the active field. Unity's default
+// InputField treats Enter as submit even while an IME is choosing a character.
+internal sealed class ImeSafeInputField : InputField {
+    private readonly Event keyboardEvent = new();
+    internal bool IsComposing => !string.IsNullOrEmpty(EventSystem.current?.currentInputModule?.input?.compositionString);
+
+    public override void OnUpdateSelected(BaseEventData eventData) {
+        if (!isFocused) return;
+        while (isFocused && Event.PopEvent(keyboardEvent)) {
+            if (keyboardEvent.rawType == EventType.KeyDown) {
+                if (IsComposing && (keyboardEvent.keyCode == KeyCode.UpArrow || keyboardEvent.keyCode == KeyCode.DownArrow ||
+                    keyboardEvent.keyCode == KeyCode.Tab || keyboardEvent.keyCode == KeyCode.Return || keyboardEvent.keyCode == KeyCode.KeypadEnter))
+                    continue;
+                if (KeyPressed(keyboardEvent) == EditState.Finish) DeactivateInputField();
+                UpdateLabel();
+            } else if ((keyboardEvent.type == EventType.ExecuteCommand || keyboardEvent.type == EventType.ValidateCommand) &&
+                keyboardEvent.commandName == "SelectAll") {
+                selectionAnchorPosition = 0;
+                selectionFocusPosition = text.Length;
+                UpdateLabel();
+            }
+        }
+        eventData.Use();
     }
 }
 

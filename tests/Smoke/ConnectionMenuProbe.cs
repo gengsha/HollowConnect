@@ -95,7 +95,18 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
             "server address is concealed after native end-edit");
         Capture("lan");
         Submit(menu.GetComponentsInChildren<MenuButton>(true).Single(b => b.name == "Host").gameObject);
-        yield return Until(() => Native.menuState == MainMenuState.SAVE_PROFILES && InputHandler.Instance.acceptingInput, "LAN host opens native save selection");
+        yield return Until(() => Native.menuState == MainMenuState.DYNAMIC_MENU && Native.currentDynamicMenu != menu && InputHandler.Instance.acceptingInput,
+            "LAN host opens HollowConnect room configuration");
+        var configuration = Native.currentDynamicMenu;
+        var confirmConfiguration = configuration.GetComponentsInChildren<MenuButton>(true).Single(b => b.name == "BackButton");
+        global::Language.Language.SwitchLanguage(global::Language.LanguageCode.EN); yield return null; yield return null;
+        Check(confirmConfiguration.GetComponentInChildren<Text>(true).text.Trim() == "Confirm settings and choose save", "host configuration continue action is localized in English");
+        global::Language.Language.SwitchLanguage(global::Language.LanguageCode.JA); yield return null; yield return null;
+        Check(confirmConfiguration.GetComponentInChildren<Text>(true).text.Trim() == "設定を確認してセーブを選択", "host configuration continue action is localized in Japanese");
+        global::Language.Language.SwitchLanguage(global::Language.LanguageCode.ZH); yield return null; yield return null;
+        Check(confirmConfiguration.GetComponentInChildren<Text>(true).text.Contains("确认配置并进入选档"), "LAN host configuration has an explicit continue action");
+        Capture("lan-host-config"); Submit(confirmConfiguration.gameObject);
+        yield return Until(() => Native.menuState == MainMenuState.SAVE_PROFILES && InputHandler.Instance.acceptingInput, "LAN host configuration continues to native save selection");
         var back = Field<EventTrigger>(ui, "_saveMenuBackTrigger"); Submit(back.gameObject);
         yield return Until(() => At(menu) && !ui.HasSaveSelection, "cancelling LAN save selection returns to LAN page");
         yield return BackToTitle(menu, "BackButton");
@@ -112,8 +123,13 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
             Check(steam != null, "optional Steam runtime is available");
             Submit(TitleButton("StartSteamMultiplayerButton").gameObject);
             yield return Until(() => steam.Visible, "independent Steam entry opens native page");
+            yield return Until(() => !Native.IsAnimatingMenus && InputHandler.Instance.acceptingInput, "Steam page finishes opening");
+            yield return new WaitForSecondsRealtime(.5f);
             Check(!Native.gameTitle.gameObject.activeInHierarchy, "Steam page hides the native main-menu logo after quick return");
             var room = Field<MenuScreen>(steam, "roomMenu");
+            var roomPassword = Field<InputField>(steam, "roomPasswordInput");
+            Check(roomPassword is ImeSafeInputField && roomPassword.characterLimit == 64 && roomPassword.inputType == InputField.InputType.Password,
+                "Steam room password uses a concealed IME-safe native input");
             Check(typeof(SteamRoomRuntime).GetMethod("OnGUI", BindingFlags.NonPublic | BindingFlags.Instance) == null &&
                 room.GetComponentsInChildren<MenuButton>(true).Length > 3, "Steam page uses native menu controls without IMGUI");
             Capture("steam");
@@ -135,7 +151,7 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
                     global::Language.Language.SwitchLanguage(code); yield return null; yield return new WaitForEndOfFrame();
                     Check(room.GetComponentsInChildren<Text>(true).Any(t => t.text.Contains("显示测试好友")), "Steam friend names remain opaque " + code);
                     if (code == global::Language.LanguageCode.EN)
-                        Check(room.GetComponentsInChildren<Text>().Where(t => !t.text.Contains("显示测试好友")).All(t => !t.text.Any(c => c >= '\u4e00' && c <= '\u9fff')), "English Steam controls contain no untranslated Chinese: " + string.Join(" | ", room.GetComponentsInChildren<Text>().Where(t => !t.text.Contains("显示测试好友") && t.text.Any(c => c >= '\u4e00' && c <= '\u9fff')).Select(t => t.name + "=" + t.text)));
+                        Check(room.GetComponentsInChildren<Text>().Where(t => t.name != "Steam player name" && !t.text.Contains("显示测试好友")).All(t => !t.text.Any(c => c >= '\u4e00' && c <= '\u9fff')), "English Steam controls contain no untranslated Chinese: " + string.Join(" | ", room.GetComponentsInChildren<Text>().Where(t => t.name != "Steam player name" && !t.text.Contains("显示测试好友") && t.text.Any(c => c >= '\u4e00' && c <= '\u9fff')).Select(t => t.name + "=" + t.text)));
                     Capture("language-" + code + "-steam");
                 }
             }
@@ -164,7 +180,10 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
                 if (entry.Loader == null) continue;
                 Check(row.transform.Find("Label").GetComponent<Text>().text.Trim() == Localize.T(entry.Name), "canonical row identity and translated label: " + code + "/" + row.name + "=" + row.transform.Find("Label").GetComponent<Text>().text);
             }
-            if (code == global::Language.LanguageCode.EN) Check(settingMenu.GetComponentsInChildren<Text>(true).Where(t => t.name != "Selected option help").All(t => !t.text.Any(c => c >= '\u4e00' && c <= '\u9fff')), "English settings contain no untranslated Chinese");
+            if (code == global::Language.LanguageCode.EN) {
+                var untranslated = settingMenu.GetComponentsInChildren<Text>(true).Where(t => t.name != "Selected option help" && t.text.Any(c => c >= '\u4e00' && c <= '\u9fff')).ToArray();
+                Check(untranslated.Length == 0, "English settings contain no untranslated Chinese: " + string.Join(" | ", untranslated.Select(t => t.name + "=" + t.text)));
+            }
             if (code == global::Language.LanguageCode.JA) Check(Localize.Font.HasCharacter('あ') && Localize.Font.HasCharacter('救'), "Japanese menu font has kana and kanji");
             Capture("language-" + code + "-settings");
             Native.UIGoToDynamicMenu(lan);

@@ -57,8 +57,19 @@ internal class PauseManager : IPauseManager {
     // hook below. Keep the same live multiplayer simulation in that path.
     internal void OpenDynamicMenu(MenuScreen screen) {
         var gm = global::GameManager.instance;
-        gm.StartCoroutine(gm.PauseToggleDynamicMenu(screen, false));
-        if (_netClient.IsConnected && gm.gameState == GameState.PAUSED) SetTimeScale(1f);
+        if (gm.gameState == GameState.PLAYING) {
+            gm.StartCoroutine(PauseThenOpenDynamicMenu(gm, screen));
+            if (_netClient.IsConnected && gm.gameState == GameState.PAUSED) SetTimeScale(1f);
+        } else if (gm.gameState == GameState.PAUSED) {
+            global::UIManager.instance.UIGoToDynamicMenu(screen);
+            if (_netClient.IsConnected) SetTimeScale(1f);
+        }
+    }
+
+    private static IEnumerator PauseThenOpenDynamicMenu(global::GameManager gm, MenuScreen screen) {
+        yield return gm.PauseToggleDynamicMenu(screen, false);
+        if (gm.gameState == GameState.PAUSED && global::UIManager.instance != null)
+            global::UIManager.instance.UIGoToDynamicMenu(screen);
     }
 
     /// <summary>

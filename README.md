@@ -4,9 +4,9 @@
 
 HollowConnect 是面向《空洞骑士》一代的协作联机模组，提供怪物与 Boss 同步、可选的进度共享、队友定位和暗影救援，并附带 Windows 一键安装器。
 
-**当前版本 0.3.3** · Windows 10 / 11 · **1.5.78.11833（Legacy）** 和 **1.5.12620（Unity6）**
+**当前候选版 0.3.4-rc1（预览版）** · Windows 10 / 11 · **1.5.78.11833（Legacy）** 和 **1.5.12620（Unity6）**
 
-0.3.3 带来皮肤管理器与聊天输入修复。梦之钉命中移动中的队友也能获得灵魂，新配置默认启用灵活 Boss 索敌。同时适配 Benchwarp、Enemy HP Bar、地图模组和 QoL 的常用场景。[0.3.3 更新说明](docs/UPDATE-0.3.3.md)
+0.3.4-rc1 修复 Steam 房间菜单返回后无法再次打开、中文输入和毛里克门闸问题；房主开房前可检查模组规则，Steam 房间支持自设密码与好友“加入游戏”。F3 按随机顺序依次传送到队友，灵活索敌的换目标等待缩短为 1.5 秒。[0.3.4-rc1 更新说明](docs/UPDATE-0.3.4-rc1.md)
 
 **安装方式：** [一键安装器](#安装与开房) · [PowerShell 脚本安装](#脚本安装无需安装器) · [手动安装](#手动安装无需安装器)
 
@@ -25,17 +25,17 @@ HollowConnect 是面向《空洞骑士》一代的协作联机模组，提供怪
 
 ## 安装与开房
 
-下载匹配游戏版本的完整包：[Legacy / 1.5.78](https://github.com/gengsha/HollowConnect/releases/download/v0.3.3/HollowConnect-0.3.3-windows.zip) 或 [Unity6 / 1.5.12620](https://github.com/gengsha/HollowConnect/releases/download/v0.3.3/HollowConnect-0.3.3-unity6-windows.zip)，均含 Steam 好友联机预览模块。源码包、校验文件和更新说明见 [0.3.3 Release](https://github.com/gengsha/HollowConnect/releases/tag/v0.3.3)。GitHub 的 “Code → Download ZIP” 提供的是源码。
+下载匹配游戏版本的完整预览包：[Legacy / 1.5.78](https://github.com/gengsha/HollowConnect/releases/download/v0.3.4-rc1/HollowConnect-0.3.4-rc1-windows.zip) 或 [Unity6 / 1.5.12620](https://github.com/gengsha/HollowConnect/releases/download/v0.3.4-rc1/HollowConnect-0.3.4-rc1-unity6-windows.zip)。源码包、校验文件与候选版说明见 [0.3.4-rc1 GitHub Release](https://github.com/gengsha/HollowConnect/releases/tag/v0.3.4-rc1)。上一正式版仍是 [0.3.3](https://github.com/gengsha/HollowConnect/releases/tag/v0.3.3)。GitHub 的 “Code → Download ZIP” 提供的是源码。
 
 1. 关闭游戏，把安装包完整解压。
 2. 双击 **一键安装.exe**，选择游戏后点击 **安装 / 更新**。安装器会自动查找 Steam 游戏库；也可点击 **选择游戏…**，手动找到 `hollow_knight.exe`。
 3. 启动游戏，房主在 **选项 → 模组 → HollowConnect** 中设置本次联机规则。
-4. IP 方式：主菜单选择 **局域网联机**，输入玩家名和 UDP 端口（例如 `26950`），房主选择 **主持游戏** 并选择存档。
+4. IP 方式：主菜单选择 **局域网联机**，输入玩家名和 UDP 端口（例如 `26950`），房主选择 **主持游戏**，在开房配置页确认规则后选择存档。
 5. 队友在 **局域网联机** 填写房主地址和相同端口，选择 **加入游戏**，选择自己的存档，再选择 **确认加入**。该入口也支持直连和内网穿透。
 
 所有玩家须使用**同一版本的完整包**，更新后重新开房。本包已包含修改后的 HKMP 引擎和所需依赖，直接使用包内版本即可。
 
-Steam 方式：主菜单选择 **Steam 联机** 创建好友房间、查看好友主持的游戏；游戏内按 F10 打开房间菜单。邀请和存档选择见 [Steam 联机说明](docs/STEAM-MULTIPLAYER.md)。真实双账号邀请与跨机器连接仍待实测。
+Steam 方式：主菜单选择 **Steam 联机**，可选填房间密码；房主确认模组配置后创建好友房间。好友可通过邀请、好友列表或 Steam 的 **加入游戏** 进入，并输入相同密码（若房间设置了密码）。游戏内按 F10 打开房间菜单，详见 [Steam 联机说明](docs/STEAM-MULTIPLAYER.md)。真实双账号邀请与跨机器连接仍待实测。
 
 安装器会备份原游戏文件、已有 HKMP 和存档。请保留解压后的配套文件；安装无需 .NET SDK 或命令行操作。
 

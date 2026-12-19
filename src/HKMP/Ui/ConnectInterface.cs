@@ -26,8 +26,7 @@ internal class ConnectInterface {
     internal MenuScreen CreateMenu(Action back) {
         if (_menu != null) return _menu;
         var builder = MenuUtils.CreateMenuBuilder("局域网联机");
-        _usernameInput = NativeConnectionMenu.Input(builder, "Username", "玩家名", _modSettings.Username, 210, 20, back,
-            (_, _, c) => char.IsLetterOrDigit(c) ? c : '\0');
+        _usernameInput = NativeConnectionMenu.Input(builder, "Username", "玩家名", _modSettings.Username, 210, 20, back);
         _addressInput = NativeConnectionMenu.Input(builder, "Address", "服务器地址", _modSettings.ConnectAddress, 110, 253, back,
             (_, _, c) => !char.IsWhiteSpace(c) && !char.IsControl(c) ? c : '\0', concealed: true);
         _portInput = NativeConnectionMenu.Input(builder, "Port", "端口", _modSettings.ConnectPort == -1 ? "" : _modSettings.ConnectPort.ToString(),

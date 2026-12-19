@@ -33,6 +33,14 @@ internal static class LocalizationTests {
             if (Translation.Get(notice, "EN") == notice || Translation.Get(notice, "JA") == notice)
                 throw new Exception("Benchwarp compatibility notice missing");
         });
+        test("localization translates 1.5-second flexible target help", () => {
+            var help = "默认灵活。Boss 优先锁定同房最近的存活玩家，至少保持 1.5 秒，只在空闲或追逐时切换到近 25% 的玩家。目标倒地或离房时立即重选。房主可在开房前切回原版。";
+            foreach (var code in new[] { "EN", "JA" }) {
+                var translated = Translation.Help(help, code);
+                if (code == "EN" && translated.Any(c => c >= '\u4e00' && c <= '\u9fff') || translated.Contains("4 seconds") || !translated.Contains("1.5"))
+                    throw new Exception("Flexible target help is stale or untranslated: " + code + " / " + translated);
+            }
+        });
         test("localization catalog is complete and preserves runtime key bindings", () => {
             if (Translation.Sources.Count() < 180) throw new Exception("Incomplete catalog");
             foreach (var source in Translation.Sources) foreach (var code in new[] { "EN", "JA", "ZH" }) {

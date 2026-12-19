@@ -13,7 +13,7 @@ internal sealed class BossTargetCommitment {
     internal bool CanSwitch(double now, bool decisionBoundary, bool inherited) =>
         decisionBoundary && !inherited && now >= Until;
     internal void Commit(int player, double now, string session, uint epoch) {
-        Player = player; Until = now + 4; Session = session; Epoch = epoch;
+        Player = player; Until = now + 1.5; Session = session; Epoch = epoch;
     }
     internal string Encode() => Player < 0 ? "" : string.Join("|", Session,
         Epoch.ToString(CultureInfo.InvariantCulture), Player.ToString(CultureInfo.InvariantCulture), Until.ToString("R", CultureInfo.InvariantCulture));

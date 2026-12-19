@@ -396,6 +396,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         ResetLinkedHealth();
         flexibleBossTargeting = false;
         pendingWarp = null; warpNotice = ""; benchwarpStartDeadline = 0;
+        ClearTeammateWarpSequence();
         SuspendQolDreamerSkip();
         DebugEvent("connect-start", DebugEventSeverity.Info);
         BossTravel.RestoreTransientContext();
@@ -423,6 +424,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         CoopMod.RoomRuleRevision++;
         flexibleBossTargeting = false;
         pendingWarp = null; warpNotice = "";
+        ClearTeammateWarpSequence();
         DebugEvent("disconnect", DebugEventSeverity.Warning);
         BossTravel.RestoreTransientContext();
         teammateDream.Reset();
@@ -473,7 +475,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             RescueLimit = (int)Math.Min(999u, m.Aux);
             bossExtraHealth = m.X; bossHealthDecay = m.Y;
             CoopMod.RoomRuleRevision++;
-            Notice("协作连接已建立" + (Shared ? " · 共享进度开启" : "") + " · 按住 " + CoopMod.Settings.DeathLeaderboardKey + " 查看死亡榜");
+            Notice("协作连接已建立" + (Shared ? " · 共享进度开启" : "") + " · F3 按随机顺序传送队友 · 按住 " + CoopMod.Settings.DeathLeaderboardKey + " 查看死亡榜");
             nextPresence = nextProgress = 0;
             progressAuditRequested = Shared;
             return;
@@ -759,6 +761,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         if (Down && !LinkedHealthRuleEnabled && !giveUpRequested && KeyPressed(CoopMod.Settings.GiveUpKey)) {
             RequestGiveUp();
         }
+        if (KeyPressed(KeyCode.F3)) RequestRandomTeammateWarp();
         if (KeyPressed(CoopMod.Settings.SelectTeammateKey)) {
             var ids = Peers.Where(p => p.Value.State != null).Select(p => p.Key).OrderBy(i => i).ToArray();
             if (ids.Length > 0) {

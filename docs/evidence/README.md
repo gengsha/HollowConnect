@@ -1,5 +1,8 @@
 # 发布所需记录
 
+0.3.4-rc1 的发布请求、验证范围与阻塞项见 [授权](release-authorization-0.3.4-rc1.json)、[开发验证](development-validation-0.3.4-rc1.json)、[实机范围](runtime-room-0.3.4-rc1.json) 和 [问题账本](runtime-blockers-0.3.4-rc1.json)。本候选版的 Legacy 范围为生产构建和核心检查；现有隔离游戏副本仅有 Unity6。
+
+
 [0.3.2 验证记录](development-validation-0.3.2.json)
 
 这里只保留当前版本打包／验证脚本直接使用的 JSON、既有 49 项机制审计，以及旧版套件汇总仍读取的两份基线账本。JSON 原始内容与 SHA-256 关系保持不变；记录中的历史路径是当时的来源，不表示这些文件仍随安装包提供。

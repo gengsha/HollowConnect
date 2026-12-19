@@ -31,6 +31,16 @@ internal static class SteamBridgeTests {
     }
 
     internal static void Register(Action<string, Action> test) {
+        test("Steam persona player names preserve Unicode and fall back safely", () => {
+            Check(SteamRoomRules.NormalizePlayerName("  测试玩家🚀  ", 123) == "测试玩家🚀", "Steam persona preserved");
+            Check(SteamRoomRules.NormalizePlayerName("", 123) == "Steam000123", "empty persona fallback");
+        });
+        test("Steam room password is bound to its private lobby session", () => {
+            var session = Guid.Parse("5ccf6e82-cc51-4c77-8db1-2d47d24f2a2e");
+            var secret = SteamRoomRules.BridgeSecret(session, "knight-room");
+            Check(secret.Length == 64 && SteamBridgeProtocol.PasswordMatches(secret, SteamRoomRules.BridgeSecret(session, "knight-room")), "stable bridge secret");
+            Check(secret != SteamRoomRules.BridgeSecret(session, "wrong") && secret != SteamRoomRules.BridgeSecret(Guid.NewGuid(), "knight-room"), "password and lobby session both bind");
+        });
         test("Steam bridge rejects malformed flags UTF8 response versions and result codes", Protocol);
         test("Steam launch intents reject duplicate malformed and injected lobby arguments", Arguments);
         test("Steam lobby metadata binds original owner session and compatible version", Metadata);

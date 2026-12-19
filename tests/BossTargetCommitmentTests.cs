@@ -9,8 +9,8 @@ internal static class BossTargetCommitmentTests {
         test("boss target commitment survives takeover with player ID and hold", () => {
             var choice = new BossTargetCommitment(); choice.Commit(17, 100, "session", 2);
             var copy = BossTargetCommitment.Decode(choice.Encode(), "session", 2);
-            Check(copy.Player == 17 && copy.Until == 104 && !copy.CanSwitch(103.99, true, false));
-            Check(copy.CanSwitch(104, true, false));
+            Check(copy.Player == 17 && copy.Until == 101.5 && !copy.CanSwitch(101.49, true, false));
+            Check(copy.CanSwitch(101.5, true, false));
         });
         test("boss target commitment rejects prior sessions rounds and malformed snapshots", () => {
             foreach (var value in new[] { "old|2|17|104", "session|1|17|104", "session|2|-1|104", "session|2|65536|104",

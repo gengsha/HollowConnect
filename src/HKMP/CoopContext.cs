@@ -1,5 +1,6 @@
 #pragma warning disable CS1591
 using System;
+using Modding.Menu;
 
 namespace Hkmp;
 
@@ -12,6 +13,7 @@ public static class CoopContext {
     public static bool Resetting;
     public static Func<bool> HostLocalWorldOnly;
     public static Func<bool> RoomSettingsLocked;
+    public static Func<MenuScreen, Action, MenuScreen> HostRoomConfigurationMenu;
     public static bool LocalWorldOnly;
     public static Func<string> CaptureBossContext;
     public static Func<string, bool> ApplyBossContext;

@@ -31,9 +31,27 @@ public sealed partial class CoopMod {
         return entry;
     });
 
-    public MenuScreen GetMenuScreen(MenuScreen modListMenu, ModToggleDelegates? toggleDelegates) {
-        var entries = GetMenuData(null);
-        var screen = MenuUtils.CreateMenuScreen("HollowConnect", entries, modListMenu);
+    public MenuScreen GetMenuScreen(MenuScreen modListMenu, ModToggleDelegates? toggleDelegates) =>
+        BuildSettingsMenu(modListMenu, GetMenuData(null));
+
+    internal MenuScreen CreateHostRoomConfigurationMenu(MenuScreen parent, Action confirm) {
+        var screen = BuildSettingsMenu(parent, GetMenuData(null), "房主开房配置");
+        var confirmButton = screen.GetComponentsInChildren<MenuButton>(true)
+            .FirstOrDefault(button => button.gameObject.name == "BackButton");
+        if (confirmButton == null) throw new InvalidOperationException("HollowConnect settings menu has no native back button");
+        confirmButton.buttonType = MenuButton.MenuButtonType.CustomSubmit;
+        confirmButton.submitAction = _ => confirm();
+        confirmButton.proceed = true;
+        var label = confirmButton.GetComponentInChildren<Text>(true);
+        if (label != null) {
+            label.text = "确认配置并进入选档";
+            label.supportRichText = false;
+        }
+        return screen;
+    }
+
+    private MenuScreen BuildSettingsMenu(MenuScreen parent, List<IMenuMod.MenuEntry> entries, string title = "HollowConnect") {
+        var screen = MenuUtils.CreateMenuScreen(title, entries, parent);
         Hkmp.Menu.MenuPointerNavigation.Attach(screen);
         foreach (var option in screen.GetComponentsInChildren<MenuOptionHorizontal>(true)) {
             var entry = entries.FirstOrDefault(e => e.Name == option.gameObject.name);
