@@ -1,0 +1,288 @@
+{
+  "version": "0.3.4-rc1",
+  "scope": "Scoped RC validation only: 17 directly related managed assertions; Unity6 LAN/Steam connection menu and native host lifecycle; late-entry Mawlek gate flow. No Legacy runtime, cross-account Steam or full room matrix claim.",
+  "fullMatrixRerun": false,
+  "retestOmitted": false,
+  "profiles": [
+    {
+      "profile": "Legacy",
+      "gameVersion": "1.5.78.11833 Windows / Unity 2020.2.2f1",
+      "production": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "2E129AFF444DBFBA0F32A3B9C7A1CC138716B7EF523F058063D75BC0227F547E"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "DD28BC16281DA3C7F027A4D2FC1EC98AC0D353F1BDB0B7BAEA98530955572538"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "1B441C3B0539742A9434CB4094588B9C9FD6F4EFF308413F74369E6DEB9DE30B"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "90D19172C04AF4A23FE64823C9A634DEDA714863D48F9DD55D1B919C9EE9542C"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        }
+      ],
+      "runs": [],
+      "vanillaAssemblySha256": "FCC01E0DF1B841A8FAF6B5E39F27030F63204AD02F430B3DEFA262134AE4E8A0",
+      "apiAssemblySha256": "5944411BD93830369390A4B51766EE68C4AB26195B299E25A07B5E7D0E00086D"
+    },
+    {
+      "profile": "Unity6",
+      "gameVersion": "1.5.12620 Windows / Unity 6000.0.61f1",
+      "production": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "6084B98D01D7ACA3A5711492C4AF0428C4D345B22795F0C3E4E3FF3D5FE18D97"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "77B51171DBBD819B2611B57C2D0CE5210EE970FE8D085589428D411241212BF7"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "BEC3FD8C2D31B8F820CDA0F3B32F2D0FC1510E694910E4A09BAF98C3777DC7F5"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "3604984F1C28DE6DCDC195E2127244EB242E262C9B957553DBBBB7C86AE414A4"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        }
+      ],
+      "runs": [
+        {
+          "case": "connection-menu",
+          "run": "rc134-u6-connection-menu-final7",
+          "status": "passed",
+          "bothPassed": true,
+          "strictLogs": "passed",
+          "options": {
+            "HOLLOWCONNECT_LOCALIZATION_CHECK": "1"
+          },
+          "minutes": 0.59,
+          "ended": "2026-12-19T13:09:06.8334734Z",
+          "probeSha256": "88ED4832ECD249FE26C362D1AD118D2FAF58F04568507FB498C7DBF8D4D38614",
+          "binaries": [
+            {
+              "name": "HKMP.dll",
+              "sha256": "6084B98D01D7ACA3A5711492C4AF0428C4D345B22795F0C3E4E3FF3D5FE18D97"
+            },
+            {
+              "name": "HollowConnect.dll",
+              "sha256": "77B51171DBBD819B2611B57C2D0CE5210EE970FE8D085589428D411241212BF7"
+            },
+            {
+              "name": "HollowConnect.Core.dll",
+              "sha256": "BEC3FD8C2D31B8F820CDA0F3B32F2D0FC1510E694910E4A09BAF98C3777DC7F5"
+            },
+            {
+              "name": "HollowConnect.Steam.dll",
+              "sha256": "3604984F1C28DE6DCDC195E2127244EB242E262C9B957553DBBBB7C86AE414A4"
+            }
+          ],
+          "gameDependencies": [
+            {
+              "role": "host",
+              "file": "UnityPlayer.dll",
+              "sha256": "8F2D601F8D3C7F4D29D80BA786C0BE873102BB7E6041EB03964A90B99724D90B"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/Assembly-CSharp.dll",
+              "sha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/TeamCherry.TK2D.dll",
+              "sha256": "B443474E6CF6EB03DEBE5346884A51893621CC39A9B2666C160034FBD5783DA7"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/MonoMod.RuntimeDetour.dll",
+              "sha256": "320F600916396BC779D3F88F29EA3E862A1E05A0BBD5704D9B864B0E99330E69"
+            },
+            {
+              "role": "guest",
+              "file": "UnityPlayer.dll",
+              "sha256": "8F2D601F8D3C7F4D29D80BA786C0BE873102BB7E6041EB03964A90B99724D90B"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/Assembly-CSharp.dll",
+              "sha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/TeamCherry.TK2D.dll",
+              "sha256": "B443474E6CF6EB03DEBE5346884A51893621CC39A9B2666C160034FBD5783DA7"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/MonoMod.RuntimeDetour.dll",
+              "sha256": "320F600916396BC779D3F88F29EA3E862A1E05A0BBD5704D9B864B0E99330E69"
+            }
+          ]
+        },
+        {
+          "case": "steam-native",
+          "run": "rc134-u6-steam-native-final7",
+          "status": "passed",
+          "bothPassed": true,
+          "strictLogs": "passed",
+          "options": {
+            "HOLLOWCONNECT_STEAM_NATIVE_MENU": "1"
+          },
+          "minutes": 0.77,
+          "ended": "2026-12-19T13:09:53.0576449Z",
+          "probeSha256": "88ED4832ECD249FE26C362D1AD118D2FAF58F04568507FB498C7DBF8D4D38614",
+          "binaries": [
+            {
+              "name": "HKMP.dll",
+              "sha256": "6084B98D01D7ACA3A5711492C4AF0428C4D345B22795F0C3E4E3FF3D5FE18D97"
+            },
+            {
+              "name": "HollowConnect.dll",
+              "sha256": "77B51171DBBD819B2611B57C2D0CE5210EE970FE8D085589428D411241212BF7"
+            },
+            {
+              "name": "HollowConnect.Core.dll",
+              "sha256": "BEC3FD8C2D31B8F820CDA0F3B32F2D0FC1510E694910E4A09BAF98C3777DC7F5"
+            },
+            {
+              "name": "HollowConnect.Steam.dll",
+              "sha256": "3604984F1C28DE6DCDC195E2127244EB242E262C9B957553DBBBB7C86AE414A4"
+            }
+          ],
+          "gameDependencies": [
+            {
+              "role": "host",
+              "file": "UnityPlayer.dll",
+              "sha256": "8F2D601F8D3C7F4D29D80BA786C0BE873102BB7E6041EB03964A90B99724D90B"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/Assembly-CSharp.dll",
+              "sha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/TeamCherry.TK2D.dll",
+              "sha256": "B443474E6CF6EB03DEBE5346884A51893621CC39A9B2666C160034FBD5783DA7"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/MonoMod.RuntimeDetour.dll",
+              "sha256": "320F600916396BC779D3F88F29EA3E862A1E05A0BBD5704D9B864B0E99330E69"
+            },
+            {
+              "role": "guest",
+              "file": "UnityPlayer.dll",
+              "sha256": "8F2D601F8D3C7F4D29D80BA786C0BE873102BB7E6041EB03964A90B99724D90B"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/Assembly-CSharp.dll",
+              "sha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/TeamCherry.TK2D.dll",
+              "sha256": "B443474E6CF6EB03DEBE5346884A51893621CC39A9B2666C160034FBD5783DA7"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/MonoMod.RuntimeDetour.dll",
+              "sha256": "320F600916396BC779D3F88F29EA3E862A1E05A0BBD5704D9B864B0E99330E69"
+            }
+          ]
+        },
+        {
+          "case": "mawlek-late",
+          "run": "rc134-u6-mawlek-late-final7",
+          "status": "passed",
+          "bothPassed": true,
+          "strictLogs": "passed",
+          "options": {
+            "HOLLOWCONNECT_BOSS_FLOW_SHARED": "0",
+            "HOLLOWCONNECT_BOSS_FLOW_AUTHORITY": "host",
+            "HOLLOWCONNECT_BOSS_FLOW_CHECK": "mawlek-late"
+          },
+          "minutes": 0.79,
+          "ended": "2026-12-19T13:10:40.7399960Z",
+          "probeSha256": "88ED4832ECD249FE26C362D1AD118D2FAF58F04568507FB498C7DBF8D4D38614",
+          "binaries": [
+            {
+              "name": "HKMP.dll",
+              "sha256": "6084B98D01D7ACA3A5711492C4AF0428C4D345B22795F0C3E4E3FF3D5FE18D97"
+            },
+            {
+              "name": "HollowConnect.dll",
+              "sha256": "77B51171DBBD819B2611B57C2D0CE5210EE970FE8D085589428D411241212BF7"
+            },
+            {
+              "name": "HollowConnect.Core.dll",
+              "sha256": "BEC3FD8C2D31B8F820CDA0F3B32F2D0FC1510E694910E4A09BAF98C3777DC7F5"
+            },
+            {
+              "name": "HollowConnect.Steam.dll",
+              "sha256": "3604984F1C28DE6DCDC195E2127244EB242E262C9B957553DBBBB7C86AE414A4"
+            }
+          ],
+          "gameDependencies": [
+            {
+              "role": "host",
+              "file": "UnityPlayer.dll",
+              "sha256": "8F2D601F8D3C7F4D29D80BA786C0BE873102BB7E6041EB03964A90B99724D90B"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/Assembly-CSharp.dll",
+              "sha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/TeamCherry.TK2D.dll",
+              "sha256": "B443474E6CF6EB03DEBE5346884A51893621CC39A9B2666C160034FBD5783DA7"
+            },
+            {
+              "role": "host",
+              "file": "hollow_knight_Data/Managed/MonoMod.RuntimeDetour.dll",
+              "sha256": "320F600916396BC779D3F88F29EA3E862A1E05A0BBD5704D9B864B0E99330E69"
+            },
+            {
+              "role": "guest",
+              "file": "UnityPlayer.dll",
+              "sha256": "8F2D601F8D3C7F4D29D80BA786C0BE873102BB7E6041EB03964A90B99724D90B"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/Assembly-CSharp.dll",
+              "sha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/TeamCherry.TK2D.dll",
+              "sha256": "B443474E6CF6EB03DEBE5346884A51893621CC39A9B2666C160034FBD5783DA7"
+            },
+            {
+              "role": "guest",
+              "file": "hollow_knight_Data/Managed/MonoMod.RuntimeDetour.dll",
+              "sha256": "320F600916396BC779D3F88F29EA3E862A1E05A0BBD5704D9B864B0E99330E69"
+            }
+          ]
+        }
+      ],
+      "vanillaAssemblySha256": "E9048EF6A633970F735E01EC166D3959F610EAEA7A88D827D48D67B1E5FB87BD",
+      "apiAssemblySha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46"
+    }
+  ]
+}

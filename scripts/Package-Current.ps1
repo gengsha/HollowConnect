@@ -72,7 +72,7 @@ if($task033){
 foreach($taskBinary in $taskProfile.production){
     if((Get-FileHash (Get-CurrentBinary $taskBinary.name)).Hash -ne $taskBinary.sha256){throw 'Production differs from final scoped tests'}
 }
-if(@(Compare-Object $taskRequiredCases @($taskProfile.runs.case)).Count){throw 'Wrong runtime case list'}
+if(@($taskRequiredCases).Count -ne @($taskProfile.runs).Count -or (@($taskRequiredCases).Count -gt 0 -and @(Compare-Object @($taskRequiredCases) @($taskProfile.runs.case)).Count)){throw 'Wrong runtime case list'}
 foreach($taskRun in $taskProfile.runs){
     $taskRunDir=Join-Path $root ".test-results/$($taskRun.run)"
     if($taskRun.status -ne 'passed'){throw 'Failed selected runtime case'}

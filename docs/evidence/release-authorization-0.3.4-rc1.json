@@ -1,0 +1,67 @@
+{
+  "version": "0.3.4-rc1",
+  "date": "2026-12-19",
+  "sourceCommit": "0f81b99f384ddb97d7b5292934bc1b6545239b55",
+  "action": "publish-github-release",
+  "releaseChannel": "prerelease",
+  "userRequest": "打包0.3.4-rc1吧,github release",
+  "fullMatrixRerun": false,
+  "retestOmitted": false,
+  "profiles": [
+    {
+      "profile": "Legacy",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "2E129AFF444DBFBA0F32A3B9C7A1CC138716B7EF523F058063D75BC0227F547E"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "DD28BC16281DA3C7F027A4D2FC1EC98AC0D353F1BDB0B7BAEA98530955572538"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "1B441C3B0539742A9434CB4094588B9C9FD6F4EFF308413F74369E6DEB9DE30B"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "90D19172C04AF4A23FE64823C9A634DEDA714863D48F9DD55D1B919C9EE9542C"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        }
+      ]
+    },
+    {
+      "profile": "Unity6",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "6084B98D01D7ACA3A5711492C4AF0428C4D345B22795F0C3E4E3FF3D5FE18D97"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "77B51171DBBD819B2611B57C2D0CE5210EE970FE8D085589428D411241212BF7"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "BEC3FD8C2D31B8F820CDA0F3B32F2D0FC1510E694910E4A09BAF98C3777DC7F5"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "3604984F1C28DE6DCDC195E2127244EB242E262C9B957553DBBBB7C86AE414A4"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        }
+      ]
+    }
+  ],
+  "additionalDocuments": [
+    "docs/evidence/runtime-room-0.3.4-rc1.json",
+    "docs/evidence/runtime-blockers-0.3.4-rc1.json"
+  ],
+  "blockerLedgerSha256": "055EDAD7DED49EDB47AABE02212388E2758B407C2EC34E3A0F83FB2F78DB0CD4"
+}
