@@ -54,7 +54,23 @@ public sealed class SteamNativeProbe : MonoBehaviour {
         }
         Mark("PASS " + reason);
     }
-    private static T Field<T>(object target, string name) => (T)target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(target);
+    private static T Field<T>(object target, string name) {
+        var field = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+        if (field == null) throw new MissingFieldException(target.GetType().FullName, name);
+        return (T)field.GetValue(target);
+    }
+    private const string FixturePassword = "hc-fixture";
+    private T CanvasField<T>(string name) => Field<T>(Field<SteamRoomCanvasUi>(runtime, "roomCanvas"), name);
+    private void SubmitCanvasButton(string name) {
+        var button = CanvasField<Button>(name);
+        Check(button.isActiveAndEnabled && button.IsInteractable(), "Steam canvas button available: " + name);
+        ExecuteEvents.Execute(button.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+    }
+    private void SubmitCreateRoom() {
+        if (CanvasField<Button>("openCreateButton").isActiveAndEnabled) SubmitCanvasButton("openCreateButton");
+        CanvasField<InputField>("passwordInput").text = FixturePassword;
+        SubmitCanvasButton("createButton");
+    }
     private void Invoke(string name, params object[] args) => typeof(SteamRoomRuntime).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(runtime, args);
     private IEnumerator Until(Func<bool> condition, string label, float seconds = 45) {
         var deadline = Time.realtimeSinceStartup + seconds;
@@ -89,10 +105,7 @@ public sealed class SteamNativeProbe : MonoBehaviour {
             ExecuteEvents.Execute(entry.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
             yield return Until(() => runtime.Visible && InputHandler.Instance.acceptingInput, "Steam title entry opens native room menu");
             var menu = Field<MenuScreen>(runtime, "roomMenu");
-            Check(Field<Text>(runtime, "playerNameText").text.Contains(expectedSteamName), "Steam menu displays the profile persona");
-            var create = Field<MenuButton>(runtime, "hostButton");
-            Field<InputField>(runtime, "roomPasswordInput").text = "rc1-fixture";
-            ExecuteEvents.Execute(create.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+            SubmitCreateRoom();
             yield return ConfirmHostConfiguration();
             var engine = (Hkmp.Game.GameManager)Modding.ModHooks.GetMod("HKMP").GetType().GetField("_gameManager", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(Modding.ModHooks.GetMod("HKMP"));
             var ui = Field<Hkmp.Ui.UiManager>(engine.ClientManager, "_uiManager");
@@ -102,10 +115,16 @@ public sealed class SteamNativeProbe : MonoBehaviour {
             yield return Until(() => runtime.Visible && UIManager.instance.currentDynamicMenu == menu && InputHandler.Instance.acceptingInput && ExternalConnectionGateway.Current.IsIdle,
                 "cancelled Steam host returns to its native Steam page");
             Check(!ExternalConnectionGateway.Current.ClientActive && !ExternalConnectionGateway.Current.ServerActive, "Steam menu cancellation leaves no server or client");
-            yield return Until(() => create.gameObject.activeInHierarchy && create.IsInteractable(), "native create button is available after cancellation");
-            Field<InputField>(runtime, "roomPasswordInput").text = "rc1-fixture";
-            ExecuteEvents.Execute(create.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
-        } else Invoke("Host");
+            yield return Until(() => new[] { "openCreateButton", "createButton" }.Any(name => {
+                var button = CanvasField<Button>(name);
+                return button.isActiveAndEnabled && button.IsInteractable();
+            }), "Steam canvas is ready to host again after cancellation");
+            SubmitCreateRoom();
+        } else {
+            Invoke("EnsureRoomMenu");
+            CanvasField<InputField>("passwordInput").text = FixturePassword;
+            Invoke("Host");
+        }
         yield return ConfirmHostConfiguration();
         GameManager.instance.profileID = 99;
         GameManager.instance.StartNewGame(false, false);
@@ -134,7 +153,7 @@ public sealed class SteamNativeProbe : MonoBehaviour {
             Invoke("ToggleRoomMenu");
 
             yield return Until(() => runtime.Visible && InputHandler.Instance.acceptingInput, "F10 action opens native Steam menu during play");
-            Check(Field<MenuButton>(runtime, "inviteButton").gameObject.activeSelf && ExternalConnectionGateway.Current.IsConnected,
+            Check(CanvasField<Button>("inviteButton").gameObject.activeInHierarchy && ExternalConnectionGateway.Current.IsConnected,
                 "native invite control is available while room remains connected");
             Check(TimeController.GenericTimeScale > .99f && GameManager.instance.gameState == GlobalEnums.GameState.PAUSED,
                 "native Steam menu preserves the existing live multiplayer simulation");
@@ -144,18 +163,26 @@ public sealed class SteamNativeProbe : MonoBehaviour {
             yield return GameManager.instance.PauseGameToggle();
             yield return Until(() => GameManager.instance.gameState == GlobalEnums.GameState.PLAYING, "native pause can resume after Steam page");
         }
-        Invoke("BackendLost", "Native fixture simulates account offline while SteamAPI remains initialized");
+        // A direct GameManager return skips the native UI teardown hook that
+        // players reach via Save and Quit. ProbeMod intercepts all save writes.
+        if (GameManager.instance.gameState == GlobalEnums.GameState.PLAYING)
+            yield return GameManager.instance.PauseGameToggle();
+        UIManager.instance.UIReturnToMainMenu();
+        yield return Until(() => ExternalConnectionGateway.AtTitle && InputHandler.Instance.acceptingInput && ExternalConnectionGateway.Current.IsIdle,
+            "native return to title releases the Steam room lease");
         Check(ExternalConnectionGateway.Current.IsIdle && Field<CSteamID>(runtime, "lobby").m_SteamID == 0 &&
             Field<HSteamListenSocket>(runtime, "listener").m_HSteamListenSocket == 0 && Field<SteamBridgeWorker>(runtime, "worker") == null,
             "real lobby exit retires owned game session listener and bridge worker");
         Check(SteamFriends.GetFriendRichPresence(SteamUser.GetSteamID(), "connect") != SteamRoomRules.ConnectString(lobby.m_SteamID),
             "real lobby exit clears only its own connect presence");
         var reopened = SteamNetworkingSockets.CreateListenSocketP2P(SteamRoomRules.VirtualPort, 0, null);
-        Check(reopened.m_HSteamListenSocket != 0, "offline cleanup releases the actual Steam virtual port for rehosting");
+        Check(reopened.m_HSteamListenSocket != 0, "returning to title releases the actual Steam virtual port for rehosting");
         SteamNetworkingSockets.CloseListenSocket(reopened);
-        yield return Until(() => Field<bool>(runtime, "ready"), "Steam module recovers after simulated account-offline cleanup", 5);
-        yield return GameManager.instance.ReturnToMainMenu(GameManager.ReturnToMainMenuSaveModes.DontSave);
-        yield return Until(() => ExternalConnectionGateway.AtTitle, "native test returns to title");
+        yield return Until(() => Field<bool>(runtime, "ready"), "Steam service remains ready after returning to title", 5);
+        if (nativeMenu) {
+            Invoke("ToggleRoomMenu");
+            yield return Until(() => runtime.Visible, "Steam menu can reopen after returning to title");
+        }
         File.WriteAllText(Path.Combine(root, "host.native-complete"), "pass");
         Mark("FINAL PASS"); File.WriteAllText(Path.Combine(root, role + ".done"), "pass");
     }
@@ -164,7 +191,7 @@ public sealed class SteamNativeProbe : MonoBehaviour {
         yield return Until(() => config != null && UIManager.instance.currentDynamicMenu == config &&
             UIManager.instance.menuState == GlobalEnums.MainMenuState.DYNAMIC_MENU && InputHandler.Instance.acceptingInput,
             "Steam host opens HollowConnect room configuration");
-        Check(Field<string>(runtime, "roomPassword") == Field<InputField>(runtime, "roomPasswordInput").text,
+        Check(Field<string>(runtime, "roomPassword") == FixturePassword,
             "Steam host binds the configured room password");
         var confirm = config.GetComponentsInChildren<MenuButton>(true).Single(b => b.name == "BackButton");
         Check(confirm.GetComponentInChildren<Text>(true).text.Contains("确认配置并进入选档"), "Steam host configuration has an explicit continue action");

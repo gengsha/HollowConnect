@@ -103,6 +103,19 @@ internal sealed partial class SteamRoomRuntime {
         roomCanvas.Show();
     }
 
+    private void SetRoomCanvasVisibilityFromNativeMenu(bool visible) {
+        roomOpenRequested = false;
+        if (!visible) {
+            roomCanvasPendingShow = false;
+            roomCanvas?.Hide();
+            return;
+        }
+        var ui = UIManager.instance;
+        if (roomCanvas == null || roomMenu == null || ui == null || ui.currentDynamicMenu != roomMenu ||
+            ui.menuState != MainMenuState.DYNAMIC_MENU) return;
+        roomCanvasPendingShow = true;
+        TryShowRoomCanvas();
+    }
 
     private void UpdateRoomMenu() {
         if (phase == Phase.ConfiguringHost && UIManager.instance != null) {

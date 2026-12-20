@@ -140,6 +140,14 @@ internal sealed class LocalBattleStart {
     private bool NativeCombatStarted() => collectorWake != null ? battle.ActiveStateName == "Start" :
         battle.ActiveStateName == "Battling" && battle.FsmVariables.FindFsmInt("Battle Enemies") is { Value: > 0 };
 
+    // Ruins1_31b is bound to the native Mage Knight Sleep transition above.
+    // If the one-shot start observation was missed on a replica, its local
+    // controller can still prove the encounter really began. No activation
+    // or counter change is performed here, and a terminal boss cannot retry.
+    internal bool CanRecoverShadeSoulRequest() => wake != null && wakeSignal == null &&
+        wake.gameObject.scene.name == "Ruins1_31b" && battle != null && battle.isActiveAndEnabled &&
+        NativeCombatStarted() && wake.GetComponent<HealthManager>() is { isDead: false, hp: > 0 };
+
     internal void ResumeDormantBoss() {
         if (wakeFinished || wakeSignal != null || battle == null || !battle.isActiveAndEnabled || !NativeCombatStarted() ||
             wake == null || !wake.isActiveAndEnabled || wake.ActiveStateName != "Sleep" ||

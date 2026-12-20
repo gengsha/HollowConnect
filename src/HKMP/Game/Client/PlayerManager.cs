@@ -1,4 +1,3 @@
-using HkmpFontManager = Hkmp.Ui.Resources.FontManager;
 using System;
 using System.Collections.Generic;
 using Hkmp.Fsm;
@@ -558,7 +557,7 @@ internal class PlayerManager {
         var textMeshObject = nameObject.GetOrAddComponent<TextMeshPro>();
 
         if (textMeshObject) {
-            textMeshObject.text = name.ToUpper();
+            OverheadNameFont.SetText(textMeshObject, name);
             ChangeNameColor(textMeshObject, team, peerId);
         }
 
@@ -846,12 +845,9 @@ internal class PlayerManager {
 
         // Add a TextMeshPro component to it, so we can render text
         var textMeshObject = nameObject.AddComponent<TextMeshPro>();
-        textMeshObject.text = UsernameObjectName;
         textMeshObject.alignment = TextAlignmentOptions.Center;
-        textMeshObject.font = HkmpFontManager.InGameNameFont;
         textMeshObject.fontSize = 22;
-        textMeshObject.outlineWidth = 0.2f;
-        textMeshObject.outlineColor = Color.black;
+        OverheadNameFont.SetText(textMeshObject, UsernameObjectName);
 
         nameObject.transform.SetParent(playerContainer.transform);
 

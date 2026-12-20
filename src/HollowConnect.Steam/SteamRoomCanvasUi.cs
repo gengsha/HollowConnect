@@ -350,8 +350,10 @@ internal sealed class SteamRoomCanvasUi : IDisposable {
             row.Version.text = SingleLine(room.RoomVersion, "未知");
             row.Access.color = room.HasPassword ? TextColor : Muted;
             var full = room.MemberLimit > 0 && room.MemberCount >= room.MemberLimit;
-            row.Button.interactable = roomActionsAvailable && !full;
-            row.Action.text = full ? "已满" : !roomActionsAvailable ? "—" : returnToTitle ? "选定  ›" : "加入  ›";
+            var versionCompatible = SteamRoomRules.CompatibleClientVersion(room.RoomVersion);
+            row.Button.interactable = roomActionsAvailable && !full && versionCompatible;
+            row.Action.text = full ? "已满" : !versionCompatible ? "版本不符" :
+                !roomActionsAvailable ? "—" : returnToTitle ? "选定  ›" : "加入  ›";
             row.Action.color = row.Button.interactable ? TextColor : Disabled;
         }
     }

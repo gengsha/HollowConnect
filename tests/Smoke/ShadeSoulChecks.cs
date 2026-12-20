@@ -96,12 +96,26 @@ public sealed partial class ProgressProbe {
         var bossIndex=entity.GetClientFsms().FindIndex(f=>f.FsmName=="Mage Knight");
         string State()=>snapshots[bossIndex].CurrentState;
         var trigger=Environment.GetEnvironmentVariable("HOLLOWCONNECT_BLACKWAVE_TRIGGER") ?? "guest";
+        var missWake = Environment.GetEnvironmentVariable("HOLLOWCONNECT_SHADE_MISS_WAKE") == "1" && role == trigger;
+        var missedWake = false;
+        using var missWakeObserver = missWake ? new Hook(typeof(LocalBattleCompletion).GetMethod("NativeWaveAction", BindingFlags.Static | BindingFlags.NonPublic),
+            (Action<Action<HutongGames.PlayMaker.FsmStateAction>, HutongGames.PlayMaker.FsmStateAction>)((orig, action) => {
+                if (!missedWake && action is SendEventByName send && send.sendEvent.Value == "BATTLE START" &&
+                    ReferenceEquals(action.Fsm, controllers.Single().Fsm)) {
+                    missedWake = true;
+                    Mark("SHADE suppressed the initial local start observation; the native broadcast still runs");
+                    return;
+                }
+                orig(action);
+            })) : null;
+        if (missWake) ResourceCheck(!entity.IsNativeAuthority, "only the non-authority initiator misses the start observation");
         if(role==trigger){
             var area=controllers.Single(f=>f.GetComponent<Collider2D>() is {isTrigger:true}).GetComponent<Collider2D>();
             HeroController.instance.transform.position=new Vector3(area.bounds.center.x,area.bounds.min.y+2.2f,0);
             Physics2D.SyncTransforms();
         }
         yield return new WaitForSecondsRealtime(8);
+        if (missWake) ResourceCheck(missedWake, "native arena entry emitted its original BATTLE START");
         foreach(var f in controllers)Mark("SHADE AFTER "+f.name+"="+f.ActiveStateName);
         foreach(var f in entity.Object.Host.GetComponents<PlayMakerFSM>())Mark("SHADE AFTER BOSS "+f.FsmName+"="+f.ActiveStateName);
         if(Environment.GetEnvironmentVariable("HOLLOWCONNECT_SHADE_DIAGNOSTIC")=="1")yield break;

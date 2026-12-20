@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Hkmp.Game.Server;
 using HollowConnect.Steam.Bridge;
 
 namespace HollowConnect.Steam;
@@ -18,6 +19,8 @@ internal static class SteamRoomRules {
     internal const string GameVersion = "1.5.78";
 #endif
     internal static string ClientVersion => GameVersion + "+" + SteamMod.VersionString;
+    internal static bool CompatibleClientVersion(string version) =>
+        string.Equals(version, ClientVersion, StringComparison.Ordinal);
     internal const int AppId = 367520, VirtualPort = 27361, MaxMembers = 16, MaxPlayerNameLength = 20;
 
     internal static string NormalizePlayerName(string personaName, ulong steamId) {
@@ -36,8 +39,26 @@ internal static class SteamRoomRules {
             normalized.Append(c);
         }
         var result = normalized.ToString().Trim();
-        return result.Length != 0 ? result : "Steam" + (steamId % 1000000).ToString("D6", CultureInfo.InvariantCulture);
+        return result.Length != 0 ? result : FallbackPlayerName(steamId);
     }
+
+    internal static string ToHkmpUsername(string personaName, ulong steamId) {
+        var username = new StringBuilder(ServerManager.UsernameMaxLength);
+        var bytesLeft = ServerManager.UsernameMaxLength;
+        foreach (var c in personaName ?? string.Empty) {
+            // Match the server's char-level check, and honor ClientInfo's UTF-8 byte limit.
+            if (!char.IsLetterOrDigit(c)) continue;
+            var byteCount = c <= 0x7f ? 1 : c <= 0x7ff ? 2 : 3;
+            if (byteCount > bytesLeft) break;
+            username.Append(c);
+            bytesLeft -= byteCount;
+            if (bytesLeft == 0) break;
+        }
+        return username.Length != 0 ? username.ToString() : FallbackPlayerName(steamId);
+    }
+
+    private static string FallbackPlayerName(ulong steamId) =>
+        "Steam" + (steamId % 1000000).ToString("D6", CultureInfo.InvariantCulture);
 
     internal static bool TryId(string text, out ulong id) {
         id = 0;
