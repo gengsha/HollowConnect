@@ -10,7 +10,14 @@ internal static class SteamRoomRules {
     internal const string Marker = "HollowConnect", Protocol = "hc-steam-1";
     internal const string KeyMarker = "hc_game", KeyProtocol = "hc_transport", KeyHost = "hc_host",
         KeySession = "hc_session", KeyReady = "hc_ready", KeyVersion = "hc_version",
-        KeyRoomName = "hc_room_name", KeyHostName = "hc_host_name", KeyHasPassword = "hc_has_password";
+        KeyRoomName = "hc_room_name", KeyHostName = "hc_host_name", KeyHasPassword = "hc_has_password",
+        KeyClientVersion = "hc_client_version";
+#if HOLLOW_UNITY6
+    internal const string GameVersion = "1.5.12620";
+#else
+    internal const string GameVersion = "1.5.78";
+#endif
+    internal static string ClientVersion => GameVersion + "+" + SteamMod.VersionString;
     internal const int AppId = 367520, VirtualPort = 27361, MaxMembers = 16, MaxPlayerNameLength = 20;
 
     internal static string NormalizePlayerName(string personaName, ulong steamId) {

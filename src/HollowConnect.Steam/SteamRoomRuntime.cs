@@ -41,6 +41,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
     private string presence, username = "", status = "等待游戏的 Steam 服务", lastError = "";
     private string roomPassword = "", roomName = "";
     private readonly List<SteamRoomSummary> publicRooms = new();
+    private bool publicSearchFailed;
     private readonly HashSet<ulong> browserLobbyIds = new();
     private CallResult<LobbyMatchList_t> lobbyListCall;
     private double nextCheck, deadline;
@@ -180,7 +181,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         Visible = true;
         if (pendingRoomHasPassword) {
             passwordPromptPending = true;
-            roomCanvas.ShowJoinPassword(pendingRoomSummary);
+            roomCanvas.ShowJoinPassword(pendingRoomSummary, pendingConfirmation);
             status = pendingConfirmation ? "该房间需要密码；请返回主菜单后加入" : "请输入房间密码";
             return;
         }
@@ -307,6 +308,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
                     !SetData(SteamRoomRules.KeyMarker, SteamRoomRules.Marker) ||
                     !SetData(SteamRoomRules.KeyProtocol, SteamRoomRules.Protocol) ||
                     !SetData(SteamRoomRules.KeyVersion, Hkmp.Version.String) ||
+                    !SetData(SteamRoomRules.KeyClientVersion, SteamRoomRules.ClientVersion) ||
                     !SetData(SteamRoomRules.KeyHost, local.m_SteamID.ToString(System.Globalization.CultureInfo.InvariantCulture)) ||
                     !SetData(SteamRoomRules.KeyHostName, username) ||
                     !SetData(SteamRoomRules.KeyRoomName, roomName) ||
@@ -326,7 +328,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
 
     private void RefreshPublicRooms() {
         if (!ready || lobbyListCall != null) return;
-        browserLobbyIds.Clear(); publicRooms.Clear(); status = "正在搜索 Steam 公开大厅…";
+        browserLobbyIds.Clear(); publicRooms.Clear(); publicSearchFailed = false;
         SteamMatchmaking.AddRequestLobbyListStringFilter(SteamRoomRules.KeyMarker, SteamRoomRules.Marker, ELobbyComparison.k_ELobbyComparisonEqual);
         SteamMatchmaking.AddRequestLobbyListStringFilter(SteamRoomRules.KeyProtocol, SteamRoomRules.Protocol, ELobbyComparison.k_ELobbyComparisonEqual);
         SteamMatchmaking.AddRequestLobbyListStringFilter(SteamRoomRules.KeyVersion, Hkmp.Version.String, ELobbyComparison.k_ELobbyComparisonEqual);
@@ -337,14 +339,13 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         result = CallResult<LobbyMatchList_t>.Create((match, io) => {
             if (ReferenceEquals(lobbyListCall, result)) lobbyListCall = null;
             Guard(() => {
-                if (io) { status = "Steam 大厅搜索失败，请重试"; return; }
+                if (io) { publicSearchFailed = true; return; }
                 for (var i = 0; i < match.m_nLobbiesMatching; i++) {
                     var id = SteamMatchmaking.GetLobbyByIndex(i).m_SteamID;
                     if (id == 0 || id == lobby.m_SteamID) continue;
                     browserLobbyIds.Add(id); SteamMatchmaking.RequestLobbyData(new CSteamID(id));
                 }
                 RebuildPublicRooms();
-                status = publicRooms.Count == 0 ? "没有发现公开大厅" : "已找到 " + publicRooms.Count + " 个公开大厅";
             });
         });
         lobbyListCall = result; result.Set(SteamMatchmaking.RequestLobbyList());
@@ -365,7 +366,9 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             var name = SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyRoomName);
             if (string.IsNullOrEmpty(host)) host = "Steam 房主";
             if (string.IsNullOrEmpty(name)) name = host + " 的房间";
-            rooms.Add(new SteamRoomSummary { Lobby = id, Name = name, HostName = host, MemberCount = members, MemberLimit = limit,
+            rooms.Add(new SteamRoomSummary { Lobby = id, Name = name, HostName = host,
+                RoomVersion = SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyClientVersion),
+                MemberCount = members, MemberLimit = limit,
                 HasPassword = SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyHasPassword) == "1" });
         }
         publicRooms.Clear(); publicRooms.AddRange(rooms.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase));
@@ -382,7 +385,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         var id = pendingLobby; pendingLobby = 0; pendingConfirmation = false;
         pendingRoomHasPassword = false; pendingRoomSummary = null;
         hosting = false; joiningLobby = id; phase = Phase.JoiningLobby; deadline = Now + 30;
-        status = "正在加入 Steam 好友房间…";
+        status = "正在加入 Steam 房间…";
         var attempt = epoch.Begin();
         CallResult<LobbyEnter_t> result = null;
         result = CallResult<LobbyEnter_t>.Create((entered, io) => {

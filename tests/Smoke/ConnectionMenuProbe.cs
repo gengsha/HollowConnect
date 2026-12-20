@@ -119,44 +119,122 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
         Log("FINAL PASS native connection menus"); File.WriteAllText(Path.Combine(root, role + ".done"), "pass"); GetComponent<RouteFrameRecorder>()?.Finish(); Application.Quit();
     }
     private IEnumerator CheckSteamMenu() {
-            var steam = Object.FindObjectOfType<SteamRoomRuntime>();
-            Check(steam != null, "optional Steam runtime is available");
-            Submit(TitleButton("StartSteamMultiplayerButton").gameObject);
-            yield return Until(() => steam.Visible, "independent Steam entry opens native page");
-            yield return Until(() => !Native.IsAnimatingMenus && InputHandler.Instance.acceptingInput, "Steam page finishes opening");
-            yield return new WaitForSecondsRealtime(.5f);
-            Check(!Native.gameTitle.gameObject.activeInHierarchy, "Steam page hides the native main-menu logo after quick return");
-            var room = Field<MenuScreen>(steam, "roomMenu");
-            var roomPassword = Field<InputField>(steam, "roomPasswordInput");
-            Check(roomPassword is ImeSafeInputField && roomPassword.characterLimit == 64 && roomPassword.inputType == InputField.InputType.Password,
-                "Steam room password uses a concealed IME-safe native input");
-            Check(typeof(SteamRoomRuntime).GetMethod("OnGUI", BindingFlags.NonPublic | BindingFlags.Instance) == null &&
-                room.GetComponentsInChildren<MenuButton>(true).Length > 3, "Steam page uses native menu controls without IMGUI");
-            Capture("steam");
-            // Deterministic display-only rooms cover pagination without sending
-            // an invitation, attempting a join or claiming a real friend exists.
-            var rooms = Field<List<(ulong Lobby, string Name)>>(steam, "friendRooms");
-            rooms.Clear(); for (var i = 0; i < 5; i++) rooms.Add(((ulong)(100 + i), "显示测试好友" + i));
-            Set(steam, "showFriends", true); Set(steam, "nextFriendsRefresh", double.MaxValue);
-            typeof(SteamRoomRuntime).GetMethod("RefreshRoomMenu", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(steam, null);
-            var page = Field<MenuButton>(steam, "pageButton");
-            Check(page.gameObject.activeSelf, "friend room list paginates inside native menu");
-            yield return null; // Native MenuSelectable.Start binds its audio player on first activation.
-            Submit(page.gameObject); yield return null;
-            Check(Field<int>(steam, "friendsPage") == 1 && Field<List<MenuButton>>(steam, "friendButtons").Count(b => b.gameObject.activeSelf) == 2,
-                "native next page shows remaining friend rooms");
-            Capture("steam-friends");
-            if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_LOCALIZATION_CHECK") == "1") {
-                foreach (var code in new[] { global::Language.LanguageCode.EN, global::Language.LanguageCode.JA, global::Language.LanguageCode.ZH }) {
-                    global::Language.Language.SwitchLanguage(code); yield return null; yield return new WaitForEndOfFrame();
-                    Check(room.GetComponentsInChildren<Text>(true).Any(t => t.text.Contains("显示测试好友")), "Steam friend names remain opaque " + code);
-                    if (code == global::Language.LanguageCode.EN)
-                        Check(room.GetComponentsInChildren<Text>().Where(t => t.name != "Steam player name" && !t.text.Contains("显示测试好友")).All(t => !t.text.Any(c => c >= '\u4e00' && c <= '\u9fff')), "English Steam controls contain no untranslated Chinese: " + string.Join(" | ", room.GetComponentsInChildren<Text>().Where(t => t.name != "Steam player name" && !t.text.Contains("显示测试好友") && t.text.Any(c => c >= '\u4e00' && c <= '\u9fff')).Select(t => t.name + "=" + t.text)));
-                    Capture("language-" + code + "-steam");
-                }
-            }
-            rooms.Clear(); Set(steam, "showFriends", false); Set(steam, "nextFriendsRefresh", 0d);
-            yield return BackToTitle(room, "Steam back");
+        var steam = Object.FindObjectOfType<SteamRoomRuntime>();
+        Check(steam != null, "optional Steam runtime is available");
+        Submit(TitleButton("StartSteamMultiplayerButton").gameObject);
+        yield return Until(() => steam.Visible, "independent Steam entry opens the browser");
+        var shell = Field<MenuScreen>(steam, "roomMenu");
+        yield return Until(() => At(shell), "Steam keeps the native dynamic-menu lifecycle");
+        Check(!Native.gameTitle.gameObject.activeInHierarchy, "Steam page hides the native main-menu logo");
+        var browser = Field<GameObject>(Field<SteamRoomCanvasUi>(steam, "roomCanvas"), "root");
+        Check(browser.activeInHierarchy && browser.GetComponent<Canvas>().renderMode == RenderMode.ScreenSpaceOverlay,
+            "Steam browser is a visible canvas overlay");
+        yield return new WaitForEndOfFrame();
+        CaptureOverlay("steam");
+        Submit(SteamButton(browser, "Back").gameObject);
+        yield return Until(() => !steam.Visible && Native.menuState == MainMenuState.MAIN_MENU && Native.mainMenuScreen.alpha > .99f && InputHandler.Instance.acceptingInput,
+            "canvas back returns to the native title");
+        yield return CheckSteamRegisterFixture();
+    }
+
+    // Same UI as the live browser, but no production runtime or Steam callbacks.
+    // Room IDs, names and input are disposable fixture values.
+    private IEnumerator CheckSteamRegisterFixture() {
+        var prior = EventSystem.current?.currentSelectedGameObject;
+        SteamRoomCanvasUi fixture = null;
+        SteamRoomSummary clicked = null;
+        void NoOp() { }
+        fixture = new SteamRoomCanvasUi(NoOp, NoOp, NoOp, NoOp, NoOp, room => {
+            clicked = room;
+            if (room.HasPassword) fixture.ShowJoinPassword(room);
+        }, _ => NoOp(), () => fixture.HideJoinPassword(), NoOp, NoOp, NoOp);
+        using (fixture) {
+            fixture.Build();
+            var page = Field<GameObject>(fixture, "root");
+            var window = (RectTransform)page.transform.Find("Steam room window");
+            var background = window.Find("Window background").GetComponent<Image>();
+            var rooms = Enumerable.Range(1, 7).Select(i => new SteamRoomSummary {
+                Lobby = (ulong)i, Name = i == 2 ? "泪城同行" : "圣巢散步 · " + i, HostName = i == 2 ? "小雨" : "纸灯 " + i,
+                RoomVersion = SteamRoomRules.ClientVersion,
+                MemberCount = i == 3 ? 4 : 1, MemberLimit = 4, HasPassword = i == 2
+            }).ToArray();
+            void Render(bool ready, bool friends = false, RoomSearchState search = RoomSearchState.Idle, SteamRoomSummary[] entries = null) =>
+                fixture.Render(ready ? "Steam 已就绪" : "等待游戏的 Steam 服务", "纸灯", ready, false, false, false, false, false,
+                    friends, entries, search, ready, ready && search != RoomSearchState.Searching);
+            Render(false, entries: rooms);
+            fixture.Show();
+            Check(!SteamButton(page, "Public tab").interactable && !SteamButton(page, "Refresh").interactable &&
+                !SteamButton(page, "Open create form").interactable && !page.GetComponentsInChildren<Button>().Any(b => b.name.StartsWith("Room ")),
+                "offline browser hides cached room rows and disables Steam actions");
+            yield return new WaitForEndOfFrame();
+            var canvasSize = ((RectTransform)page.transform).rect.size;
+            var shield = page.transform.Find("Page input shield").GetComponent<Image>();
+            var pointer = new PointerEventData(EventSystem.current) { position = new Vector2(Screen.width * .5f, Screen.height * .05f) };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(pointer, hits);
+            Check(background.color == Color.black && window.rect.width < canvasSize.x && window.rect.height < canvasSize.y &&
+                shield.raycastTarget && shield.color.a == 0 && shield.rectTransform.rect.size == canvasSize &&
+                hits.Count != 0 && hits[0].gameObject == shield.gameObject &&
+                page.GetComponentsInChildren<Graphic>(true).All(graphic => graphic == shield || graphic.transform.IsChildOf(window)),
+                "the transparent full-page shield is the top pointer target outside the Steam window");
+            CaptureOverlay("steam-fixture-offline");
+            Render(true, search: RoomSearchState.Searching);
+            Check(SteamText(page, "Empty title") == "正在搜索公开大厅", "searching is distinct from no results");
+            Render(true, search: RoomSearchState.Failed);
+            Check(SteamText(page, "Empty title") == "大厅搜索失败" && SteamButton(page, "Refresh").interactable,
+                "search failure allows retry");
+            Render(true, entries: rooms);
+            var localVersion = SteamText(page, "Local version");
+            var roomVersion = page.GetComponentsInChildren<Text>(true).First(text => text.name == "Room version").text;
+            Check(localVersion == "本机版本 " + SteamRoomRules.ClientVersion && roomVersion == SteamRoomRules.ClientVersion,
+                "room and local version labels match the active game and mod build");
+            Check(!SteamButton(page, "Room 3").interactable && SteamButton(page, "Room 2").navigation.selectOnDown == SteamButton(page, "Room 4"),
+                "focus skips full rooms");
+            yield return new WaitForEndOfFrame();
+            CaptureOverlay("steam-fixture-public");
+            SteamButton(page, "Room 7").Select();
+            Check(Field<RectTransform>(fixture, "roomContent").anchoredPosition.y > 0, "focus reveals off-screen rooms");
+            Render(true, friends: true, entries: rooms.Take(3).ToArray());
+            yield return new WaitForEndOfFrame();
+            CaptureOverlay("steam-fixture-friends");
+
+            var viewport = page.GetComponentInChildren<ScrollRect>().viewport;
+            var fullListHeight = viewport.rect.height;
+            SteamButton(page, "Open create form").onClick.Invoke();
+            Check(viewport.rect.height > 0 && viewport.rect.height < fullListHeight, "creating a room leaves the list visible below the form");
+            var createPassword = Field<InputField>(fixture, "passwordInput");
+            Check(createPassword.isActiveAndEnabled && createPassword is ImeSafeInputField && createPassword.inputType == InputField.InputType.Password,
+                "creation form expands with a concealed IME-safe password field");
+            yield return new WaitForEndOfFrame();
+            CaptureOverlay("steam-fixture-create");
+            SteamButton(page, "Collapse create form").onClick.Invoke();
+
+            var locked = SteamButton(page, "Room 2");
+            locked.Select();
+            locked.onClick.Invoke();
+            var input = Field<InputField>(fixture, "joinPasswordInput");
+            Check(clicked == rooms[1] && input.isActiveAndEnabled && input != createPassword && input.inputType == InputField.InputType.Password &&
+                !locked.IsInteractable() && EventSystem.current.currentSelectedGameObject == input.gameObject,
+                "password dialog has separate input, takes focus and makes background controls inert");
+            yield return new WaitForEndOfFrame();
+            var scrim = (RectTransform)window.Find("Join password overlay");
+            Check(scrim.rect.size == window.rect.size, "password scrim dims only the window, not the game");
+            CaptureOverlay("steam-fixture-password");
+            SteamButton(page, "Cancel password join").onClick.Invoke();
+            Check(!input.isActiveAndEnabled && locked.IsInteractable() && EventSystem.current.currentSelectedGameObject == locked.gameObject,
+                "cancel returns focus to the selected room");
+        }
+        if (prior != null && prior.activeInHierarchy) EventSystem.current.SetSelectedGameObject(prior);
+    }
+
+    private static Button SteamButton(GameObject page, string name) => page.GetComponentsInChildren<Button>(true).Single(b => b.name == name);
+    private static string SteamText(GameObject page, string name) => page.GetComponentsInChildren<Text>(true).Single(t => t.name == name).text;
+
+    private void CaptureOverlay(string name) {
+        // Rendering a camera to a texture omits ScreenSpaceOverlay canvases.
+        var image = ScreenCapture.CaptureScreenshotAsTexture();
+        try { File.WriteAllBytes(Path.Combine(root, role + "-" + name + ".png"), image.EncodeToPNG()); }
+        finally { Object.Destroy(image); }
     }
     private IEnumerator CheckLocalization(MenuScreen lan, InputField[] fields) {
         var settingMenu = CoopMod.Instance.GetMenuScreen(null, null);

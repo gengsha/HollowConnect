@@ -4,7 +4,7 @@
 
 | 面向玩家 | 内容 |
 |---|---|
-| [0.3.4-rc1 更新说明](UPDATE-0.3.4-rc1.md) | Steam 房间密码、房主配置页、毛里克门闸修复、F3 队友传送 |
+| [0.3.4-rc2 更新说明](UPDATE-0.3.4-rc2.md) | Steam 房间版本列、干净转场与返回；包含 rc1 更新 |
 | [0.3.3 更新说明](UPDATE-0.3.3.md) | 皮肤管理器、移动队友梦钉奖励、灵活索敌默认值与安装更新 |
 | [English installation](INSTALL-EN.md) / [日本語](INSTALL-JA.md) | 安装器、脚本及手动安装 |
 | [共享进度](SHARED-PROGRESS.md) | 共享项目、个人资源和存档规则 |

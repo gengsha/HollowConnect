@@ -4,9 +4,9 @@
 
 HollowConnect 是面向《空洞骑士》一代的协作联机模组，提供怪物与 Boss 同步、可选的进度共享、队友定位和暗影救援，并附带 Windows 一键安装器。
 
-**当前候选版 0.3.4-rc1（预览版）** · Windows 10 / 11 · **1.5.78.11833（Legacy）** 和 **1.5.12620（Unity6）**
+**当前测试候选版 0.3.4-rc2（本地包）** · Windows 10 / 11 · **1.5.78.11833（Legacy）** 和 **1.5.12620（Unity6）**
 
-0.3.4-rc1 修复 Steam 房间菜单返回后无法再次打开、中文输入和毛里克门闸问题；房主开房前可检查模组规则，Steam 房间支持自设密码与好友“加入游戏”。F3 按随机顺序依次传送到队友，灵活索敌的换目标等待缩短为 1.5 秒。[0.3.4-rc1 更新说明](docs/UPDATE-0.3.4-rc1.md)
+0.3.4-rc2 包含 rc1 的玩法修复，并调整 Steam 房间列表、版本显示与主菜单转场。[0.3.4-rc2 更新说明](docs/UPDATE-0.3.4-rc2.md)
 
 **安装方式：** [一键安装器](#安装与开房) · [PowerShell 脚本安装](#脚本安装无需安装器) · [手动安装](#手动安装无需安装器)
 
@@ -25,7 +25,7 @@ HollowConnect 是面向《空洞骑士》一代的协作联机模组，提供怪
 
 ## 安装与开房
 
-下载匹配游戏版本的完整预览包：[Legacy / 1.5.78](https://github.com/gengsha/HollowConnect/releases/download/v0.3.4-rc1/HollowConnect-0.3.4-rc1-windows.zip) 或 [Unity6 / 1.5.12620](https://github.com/gengsha/HollowConnect/releases/download/v0.3.4-rc1/HollowConnect-0.3.4-rc1-unity6-windows.zip)。源码包、校验文件与候选版说明见 [0.3.4-rc1 GitHub Release](https://github.com/gengsha/HollowConnect/releases/tag/v0.3.4-rc1)。上一正式版仍是 [0.3.3](https://github.com/gengsha/HollowConnect/releases/tag/v0.3.3)。GitHub 的 “Code → Download ZIP” 提供的是源码。
+0.3.4-rc2 是供本轮玩家测试的本地候选包，Legacy 与 Unity6 包和 SHA-256 文件位于仓库 `dist/` 目录；目前没有发布到 GitHub。上一公开候选版是 [0.3.4-rc1](https://github.com/gengsha/HollowConnect/releases/tag/v0.3.4-rc1)。GitHub 的 “Code → Download ZIP” 提供的是源码。
 
 1. 关闭游戏，把安装包完整解压。
 2. 双击 **一键安装.exe**，选择游戏后点击 **安装 / 更新**。安装器会自动查找 Steam 游戏库；也可点击 **选择游戏…**，手动找到 `hollow_knight.exe`。

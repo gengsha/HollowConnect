@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Hkmp.Ui;
 using UnityEngine;
@@ -13,46 +14,50 @@ internal sealed class SteamRoomSummary {
     internal ulong Lobby;
     internal string Name;
     internal string HostName;
+    internal string RoomVersion;
     internal int MemberCount;
     internal int MemberLimit;
     internal bool HasPassword;
 }
 
-// The Steam page uses ordinary UGUI controls. The game's MenuScreen remains a
-// lifecycle shell for title/pause navigation, while this canvas owns the page.
-internal sealed class SteamRoomCanvasUi : IDisposable {
-    private static readonly Color Background = new(.018f, .027f, .055f, .98f);
-    private static readonly Color Panel = new(.055f, .090f, .17f, .98f);
-    private static readonly Color Line = new(.20f, .42f, .72f, .55f);
-    private static readonly Color Blue = new(.18f, .58f, .92f, 1f);
-    private static readonly Color BlueBright = new(.34f, .75f, 1f, 1f);
-    private static readonly Color Ivory = new(.94f, .96f, 1f, 1f);
-    private static readonly Color Muted = new(.68f, .78f, .90f, 1f);
-    private static readonly Color Disabled = new(.36f, .45f, .58f, 1f);
+internal enum RoomSearchState { Idle, Searching, Failed }
 
-    private readonly Action createRoom;
-    private readonly Action refreshRooms;
-    private readonly Action showFriends;
-    private readonly Action showPublic;
-    private readonly Action joinInvitation;
+// MenuScreen owns title/pause navigation. Only the centered window draws or
+// takes pointer input; the rest of the canvas is transparent to the game.
+internal sealed class SteamRoomCanvasUi : IDisposable {
+    private static readonly Color Ink = Color.black;
+    private static readonly Color TextColor = new Color32(239, 239, 239, 255);
+    private static readonly Color Muted = new Color32(173, 173, 173, 255);
+    private static readonly Color Disabled = new Color32(123, 123, 123, 255);
+    private static readonly Color Surface = new Color32(26, 26, 26, 255);
+    private static readonly Color Hover = new Color32(44, 44, 44, 255);
+    private static readonly Color Press = new Color32(60, 60, 60, 255);
+    private static readonly Color Rule = new Color32(43, 43, 43, 255);
+    private static readonly Color Error = new Color32(246, 167, 167, 255);
+    private static readonly Vector2 TopLeft = new(0, 1);
+    private const float WindowWidth = 1260, WindowHeight = 704, Inset = 24;
+    private const float ListWidth = WindowWidth - 2 * Inset;
+    private const float BrowserTop = 150, FormReserve = 92, ListBottom = 625, ColumnHeight = 39, RowHeight = 64;
+    private const float RoomX = 16, RoomWidth = 270, HostX = 300, HostWidth = 246, CountX = 560, CountWidth = 106,
+        AccessX = 684, AccessWidth = 115, VersionX = 820, VersionWidth = 215;
+
+    private readonly Action createRoom, refreshRooms, showFriends, showPublic, joinInvitation, cancelPasswordJoin, inviteFriends, leaveRoom, back;
     private readonly Action<SteamRoomSummary> joinRoom;
     private readonly Action<string> confirmPasswordJoin;
-    private readonly Action cancelPasswordJoin;
-    private readonly Action inviteFriends;
-    private readonly Action leaveRoom;
-    private readonly Action back;
-    private readonly List<GameObject> cards = new();
+    private readonly List<RoomRow> rows = new();
     private readonly Font font;
-    private GameObject root;
-    private CanvasGroup group;
-    private InputField roomNameInput;
-    private InputField passwordInput, joinPasswordInput;
-    private Text subtitle, status, roomCount, empty, joinRoomDetails, joinPasswordError;
-    private Button publicTab, friendsTab, refreshButton, createButton, invitationButton, inviteButton, leaveButton, backButton;
-    private GameObject joinPasswordOverlay;
-    private RectTransform roomContent;
-    private bool friendsMode;
-    private string roomSignature;
+    private readonly bool ownsFont;
+    private GameObject root, joinPasswordOverlay, createForm, manageRoom, emptyState;
+    private CanvasGroup page;
+    private RectTransform browser, roomContent;
+    private ScrollRect scroll;
+    private InputField roomNameInput, passwordInput, joinPasswordInput;
+    private Text status, localVersion, roomCount, emptyTitle, emptyHint, joinDetails, joinMembers, joinPasswordError;
+    private Button publicTab, friendsTab, refreshButton, openCreateButton, closeCreateButton, createButton,
+        invitationButton, inviteButton, leaveButton, backButton, cancelJoinButton, confirmJoinButton;
+    private Image scrollThumb;
+    private GameObject previousSelection;
+    private bool friendsMode, formOpen, busy, canCreate, returnToTitle;
 
     internal SteamRoomCanvasUi(Action createRoom, Action refreshRooms, Action showFriends, Action showPublic,
         Action joinInvitation, Action<SteamRoomSummary> joinRoom, Action<string> confirmPasswordJoin,
@@ -62,211 +67,533 @@ internal sealed class SteamRoomCanvasUi : IDisposable {
         this.joinInvitation = joinInvitation; this.joinRoom = joinRoom;
         this.confirmPasswordJoin = confirmPasswordJoin; this.cancelPasswordJoin = cancelPasswordJoin;
         this.inviteFriends = inviteFriends; this.leaveRoom = leaveRoom; this.back = back;
-        font = Localize.Font ?? Resources.FindObjectsOfTypeAll<Font>().FirstOrDefault(f => f.name.Contains("Noto")) ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
+        font = Localize.Font;
+        ownsFont = false;
     }
 
     internal string RoomName => roomNameInput == null ? "" : roomNameInput.text.Trim();
     internal string RoomPassword => passwordInput == null ? "" : passwordInput.text;
     internal bool IsVisible => root != null && root.activeSelf;
+    private bool ModalOpen => joinPasswordOverlay != null && joinPasswordOverlay.activeSelf;
 
     internal void Build() {
         if (root != null) return;
-        var parent = Hkmp.Ui.UiManager.UiGameObject;
-        root = new GameObject("HollowConnect Steam Browser", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),
-            typeof(GraphicRaycaster), typeof(CanvasGroup));
-        root.transform.SetParent(parent.transform, false);
-        var rootRect = (RectTransform)root.transform;
-        rootRect.anchorMin = Vector2.zero; rootRect.anchorMax = Vector2.one; rootRect.offsetMin = Vector2.zero; rootRect.offsetMax = Vector2.zero;
-        var canvas = root.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.overrideSorting = true; canvas.sortingOrder = 120;
-        var scaler = root.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 1;
-        group = root.GetComponent<CanvasGroup>(); group.alpha = 1; group.interactable = true; group.blocksRaycasts = true;
-
-        Fill("Backdrop", root.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Background);
-        var panel = Rect("Main panel", root.transform, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(1500, 860));
-        Fill("Panel fill", panel, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Panel);
-        var outline = panel.gameObject.AddComponent<Outline>(); outline.effectColor = new Color(.15f, .35f, .68f, .8f); outline.effectDistance = new Vector2(2, -2);
-
-        Text("Title", panel, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -58), new Vector2(1200, 62), 40, TextAnchor.MiddleCenter, Ivory).text = "STEAM 联机";
-        subtitle = Text("Subtitle", panel, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -113), new Vector2(1200, 34), 18, TextAnchor.MiddleCenter, Muted);
-        subtitle.text = "浏览公开大厅，或从好友邀请加入";
-        Fill("Header line", panel, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -140), new Vector2(0, 2), Line);
-
-        var left = Rect("Room browser", panel, new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -170), new Vector2(920, 608));
-        var right = Rect("Room actions", panel, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-48, -170), new Vector2(440, 608));
-        Text("Rooms heading", left, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -4), new Vector2(600, 34), 24, TextAnchor.MiddleLeft, Ivory).text = "公开大厅";
-        roomCount = Text("Room count", left, new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -4), new Vector2(280, 34), 16, TextAnchor.MiddleRight, Muted);
-
-        publicTab = Button("Public tab", left, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -54), new Vector2(180, 46), "公开大厅", showPublic);
-        friendsTab = Button("Friends tab", left, new Vector2(0, 1), new Vector2(0, 1), new Vector2(192, -54), new Vector2(180, 46), "好友房间", showFriends);
-        refreshButton = Button("Refresh rooms", left, new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, -54), new Vector2(154, 46), "刷新", refreshRooms);
-
-        var scroll = new GameObject("Room scroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
-        scroll.transform.SetParent(left, false);
-        var scrollRect = (RectTransform)scroll.transform; scrollRect.anchorMin = Vector2.zero; scrollRect.anchorMax = Vector2.one; scrollRect.offsetMin = Vector2.zero; scrollRect.offsetMax = new Vector2(0, -116);
-        scroll.GetComponent<Image>().color = new Color(.01f, .02f, .05f, .35f);
-        var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D)); viewport.transform.SetParent(scroll.transform, false);
-        var viewportRect = (RectTransform)viewport.transform; viewportRect.anchorMin = Vector2.zero; viewportRect.anchorMax = Vector2.one; viewportRect.offsetMin = Vector2.zero; viewportRect.offsetMax = Vector2.zero;
-        roomContent = Rect("Content", viewport.transform, new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(880, 100));
-        var layout = roomContent.gameObject.AddComponent<VerticalLayoutGroup>(); layout.spacing = 10; layout.padding = new RectOffset(16, 16, 16, 16); layout.childForceExpandWidth = true; layout.childForceExpandHeight = false;
-        var fitter = roomContent.gameObject.AddComponent<ContentSizeFitter>(); fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize; fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
-        var scrollComponent = scroll.GetComponent<ScrollRect>(); scrollComponent.viewport = viewportRect; scrollComponent.content = roomContent; scrollComponent.horizontal = false; scrollComponent.vertical = true; scrollComponent.movementType = ScrollRect.MovementType.Clamped;
-        empty = Text("Empty", viewport.transform, new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(740, 180), 22, TextAnchor.MiddleCenter, Muted); empty.text = "正在读取大厅…";
-
-        Fill("Action divider", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -2), new Vector2(440, 1), Line);
-        Text("Create heading", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -28), new Vector2(440, 36), 22, TextAnchor.MiddleLeft, Ivory).text = "创建房间";
-        Text("Room name label", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -82), new Vector2(440, 28), 16, TextAnchor.MiddleLeft, Muted).text = "房间名称";
-        roomNameInput = Input("Room name", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -116), new Vector2(440, 52), "例如：ZERO.L 的房间", false);
-        Text("Password label", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -184), new Vector2(440, 28), 16, TextAnchor.MiddleLeft, Muted).text = "房间密码（可选）";
-        passwordInput = Input("Room password", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -218), new Vector2(440, 52), "留空表示无需密码", true);
-        createButton = Button("Create room", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -290), new Vector2(440, 58), "创建公开房间", createRoom);
-        invitationButton = Button("Join invitation", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -362), new Vector2(440, 52), "加入邀请的房间", joinInvitation);
-        inviteButton = Button("Invite friends", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -428), new Vector2(440, 52), "邀请 Steam 好友", inviteFriends);
-        leaveButton = Button("Leave room", right, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, -494), new Vector2(440, 52), "离开房间", leaveRoom);
-        Text("Hint", right, new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 30), new Vector2(440, 68), 15, TextAnchor.UpperLeft, Muted).text = "密码只用于连接握手，不会公开写入 Steam 大厅。";
-
-        status = Text("Status", panel, new Vector2(0, 0), new Vector2(0, 0), new Vector2(48, 67), new Vector2(1200, 64), 17, TextAnchor.MiddleLeft, Muted);
-        backButton = Button("Back", panel, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-48, 70), new Vector2(180, 52), "返回", back);
-
-        joinPasswordOverlay = new GameObject("Join password overlay", typeof(RectTransform), typeof(Image));
-        joinPasswordOverlay.transform.SetParent(root.transform, false);
-        var overlayRect = (RectTransform)joinPasswordOverlay.transform;
-        overlayRect.anchorMin = Vector2.zero; overlayRect.anchorMax = Vector2.one;
-        overlayRect.offsetMin = Vector2.zero; overlayRect.offsetMax = Vector2.zero;
-        joinPasswordOverlay.GetComponent<Image>().color = new Color(.005f, .012f, .03f, .82f);
-        var dialog = Rect("Join password dialog", joinPasswordOverlay.transform,
-            new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(760, 430));
-        Fill("Dialog fill", dialog, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Panel);
-        var dialogOutline = dialog.gameObject.AddComponent<Outline>();
-        dialogOutline.effectColor = new Color(.20f, .50f, .82f, .9f); dialogOutline.effectDistance = new Vector2(2, -2);
-        Text("Join password title", dialog, new Vector2(.5f, 1), new Vector2(.5f, 1),
-            new Vector2(0, -48), new Vector2(660, 58), 30, TextAnchor.MiddleCenter, Ivory).text = "加入密码房间";
-        joinRoomDetails = Text("Join room details", dialog, new Vector2(.5f, 1), new Vector2(.5f, 1),
-            new Vector2(0, -112), new Vector2(660, 48), 18, TextAnchor.MiddleCenter, Muted);
-        Text("Join password label", dialog, new Vector2(0, 1), new Vector2(0, 1),
-            new Vector2(58, -184), new Vector2(644, 30), 17, TextAnchor.MiddleLeft, Muted).text = "房间密码";
-        joinPasswordInput = Input("Join room password", dialog, new Vector2(.5f, 1), new Vector2(.5f, 1),
-            new Vector2(0, -228), new Vector2(644, 58), "输入房间密码", true);
-        joinPasswordError = Text("Join password error", dialog, new Vector2(.5f, 1), new Vector2(.5f, 1),
-            new Vector2(0, -277), new Vector2(644, 30), 16, TextAnchor.MiddleCenter, new Color(1f, .48f, .42f, 1f));
-        Button("Cancel password join", dialog, new Vector2(.5f, 0), new Vector2(1, .5f),
-            new Vector2(-12, 48), new Vector2(190, 54), "取消", () => cancelPasswordJoin?.Invoke());
-        Button("Confirm password join", dialog, new Vector2(.5f, 0), new Vector2(0, .5f),
-            new Vector2(12, 48), new Vector2(190, 54), "加入房间", () => confirmPasswordJoin?.Invoke(joinPasswordInput.text));
-        joinPasswordOverlay.SetActive(false);
+        root = new GameObject("HollowConnect Steam Browser", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         root.SetActive(false);
+        root.transform.SetParent(Hkmp.Ui.UiManager.UiGameObject.transform, false);
+        Stretch((RectTransform)root.transform);
+        var canvas = root.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.overrideSorting = true;
+        canvas.sortingOrder = 120;
+        var scaler = root.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+
+        var shield = Block("Page input shield", root.transform, 0, 0, 0, 0, Color.clear);
+        Stretch(shield.rectTransform);
+        shield.raycastTarget = true;
+
+        var window = Box("Steam room window", root.transform, 0, 0, WindowWidth, WindowHeight, centered: true);
+        Layer("Window background", window, Ink, true);
+        Border(window, WindowWidth, WindowHeight);
+        var content = Box("Window controls", window, 0, 0, WindowWidth, WindowHeight);
+        page = content.gameObject.AddComponent<CanvasGroup>();
+
+        Label("Title", content, Inset, 12, 480, 49, 32, TextColor, "Steam 联机").fontStyle = FontStyle.Bold;
+        backButton = ActionButton("Back", content, 1118, 16, 118, 43, "返回", back);
+        Block("Header divider", content, 0, 70, WindowWidth, 1, Rule);
+
+        publicTab = ActionButton("Public tab", content, Inset, 88, 134, 44, "公开大厅", showPublic);
+        friendsTab = ActionButton("Friends tab", content, 164, 88, 134, 44, "好友房间", showFriends);
+        roomCount = Label("Room count", content, 674, 88, 232, 44, 19, Muted, alignment: TextAnchor.MiddleRight);
+        refreshButton = ActionButton("Refresh", content, 924, 88, 104, 44, "刷新", refreshRooms);
+        openCreateButton = ActionButton("Open create form", content, 1040, 88, 196, 44, "创建房间", () => SetFormOpen(true));
+
+        BuildCreateForm(content);
+        BuildBrowser(content);
+        BuildFooter(content);
+        BuildPasswordDialog(window);
+    }
+
+    private void BuildBrowser(RectTransform window) {
+        browser = Box("Room browser", window, Inset, BrowserTop, ListWidth, ListBottom - BrowserTop);
+        Label("Host column", browser, HostX, 0, HostWidth, ColumnHeight, 18, Muted, "房主", TextAnchor.MiddleCenter);
+        Label("Members column", browser, CountX, 0, CountWidth, ColumnHeight, 18, Muted, "人数", TextAnchor.MiddleCenter);
+        Label("Access column", browser, AccessX, 0, AccessWidth, ColumnHeight, 18, Muted, "权限", TextAnchor.MiddleCenter);
+        Label("Version column", browser, VersionX, 0, VersionWidth, ColumnHeight, 18, Muted, "版本", TextAnchor.MiddleCenter);
+        Block("List divider", browser, 0, ColumnHeight - 1, ListWidth, 1, Rule);
+
+        var view = Box("Room list", browser, 0, ColumnHeight, ListWidth, ListBottom - BrowserTop - ColumnHeight);
+        view.gameObject.AddComponent<Image>().color = Color.clear; // Wheel/drag target between rows.
+        view.gameObject.AddComponent<RectMask2D>();
+        scroll = view.gameObject.AddComponent<ScrollRect>();
+        scroll.viewport = view;
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = RowHeight * .85f;
+        roomContent = Box("Room entries", view, 0, 0, ListWidth, 0);
+        scroll.content = roomContent;
+
+        var blank = Box("Empty state", view, RoomX, 28, ListWidth - 2 * RoomX, 93);
+        emptyState = blank.gameObject;
+        emptyTitle = Label("Empty title", blank, 0, 0, ListWidth - 2 * RoomX, 36, 25, TextColor);
+        emptyHint = Label("Empty hint", blank, 0, 40, ListWidth - 2 * RoomX, 40, 20, Muted, alignment: TextAnchor.UpperLeft);
+        scrollThumb = Block("Scroll position", browser, ListWidth - 3, ColumnHeight, 3, 48, Disabled);
+        scroll.onValueChanged.AddListener(_ => UpdateScrollThumb());
+    }
+
+    private void BuildCreateForm(RectTransform window) {
+        createForm = Box("Create form", window, Inset, BrowserTop, ListWidth, FormReserve).gameObject;
+        var form = createForm.transform;
+        Layer("Form background", form, Surface);
+        Label("Room name label", form, 14, 7, 360, 29, 19, Muted, "房间名称");
+        roomNameInput = Input("Room name", form, 14, 39, 386, "输入房间名称", false);
+        Label("Password label", form, 416, 7, 330, 29, 19, Muted, "密码（可选）");
+        passwordInput = Input("Create room password", form, 416, 39, 352, "留空则开放加入", true);
+        closeCreateButton = ActionButton("Collapse create form", form, 866, 39, 96, 46, "取消", () => SetFormOpen(false));
+        createButton = ActionButton("Create public room", form, 974, 39, 222, 46, "创建公开房间", createRoom, primary: true);
+    }
+
+    private void BuildFooter(RectTransform window) {
+        Block("Footer divider", window, 0, 638, WindowWidth, 1, Rule);
+        status = Label("Status", window, Inset, 641, 220, 61, 20, Muted, multiline: true);
+        localVersion = Label("Local version", window, 250, 641, 430, 61, 18, Muted, "本机版本 " + SteamRoomRules.ClientVersion);
+        manageRoom = Box("Current room actions", window, 866, 649, 370, 44).gameObject;
+        inviteButton = ActionButton("Invite friends", manageRoom.transform, 0, 0, 192, 44, "邀请 Steam 好友", inviteFriends);
+        leaveButton = ActionButton("Leave room", manageRoom.transform, 204, 0, 166, 44, "离开房间", leaveRoom);
+        invitationButton = ActionButton("Join invitation", window, 1014, 649, 222, 44, "加入邀请的房间", joinInvitation);
+    }
+
+    private void BuildPasswordDialog(RectTransform window) {
+        // Even the modal scrim is clipped to the window bounds.
+        joinPasswordOverlay = Layer("Join password overlay", window, new Color32(0, 0, 0, 188), true).gameObject;
+        var dialog = Box("Join password dialog", joinPasswordOverlay.transform, 0, 0, 592, 298, centered: true);
+        Layer("Dialog backing", dialog, Ink);
+        Border(dialog, 592, 298);
+        Label("Join title", dialog, 24, 15, 544, 47, 28, TextColor, "加入密码房间").fontStyle = FontStyle.Bold;
+        Block("Dialog divider", dialog, 0, 70, 592, 1, Rule);
+        joinDetails = Label("Join room details", dialog, 24, 82, 544, 33, 23, TextColor);
+        joinMembers = Label("Join room members", dialog, 462, 82, 106, 33, 19, Muted, alignment: TextAnchor.MiddleRight);
+        Label("Join password label", dialog, 24, 119, 544, 28, 19, Muted, "房间密码");
+        joinPasswordInput = Input("Join room password", dialog, 24, 149, 544, "", true);
+        joinPasswordError = Label("Join password error", dialog, 24, 199, 544, 28, 19, Error);
+        cancelJoinButton = ActionButton("Cancel password join", dialog, 282, 235, 102, 44, "取消", cancelPasswordJoin);
+        confirmJoinButton = ActionButton("Confirm password join", dialog, 396, 235, 172, 44, "加入房间", () => confirmPasswordJoin(joinPasswordInput.text), primary: true);
+        Navigate(joinPasswordInput, down: confirmJoinButton);
+        Navigate(cancelJoinButton, up: joinPasswordInput, right: confirmJoinButton);
+        Navigate(confirmJoinButton, up: joinPasswordInput, left: cancelJoinButton);
+        joinPasswordOverlay.SetActive(false);
     }
 
     internal void Show() {
         if (root == null) Build();
-        root.SetActive(true); group.alpha = 1; group.interactable = true; group.blocksRaycasts = true;
-        SelectDefault();
+        root.SetActive(true);
+        UpdateNavigation();
+        EnsureFocus();
     }
-    internal void Hide() { if (root != null) root.SetActive(false); }
+
+    internal void Hide() {
+        if (root == null) return;
+        var events = EventSystem.current;
+        if (events != null && Owns(events.currentSelectedGameObject, root)) events.SetSelectedGameObject(null);
+        root.SetActive(false);
+    }
+
     internal void ClearPassword() { if (passwordInput != null) passwordInput.text = ""; }
-    internal void ShowJoinPassword(SteamRoomSummary room) {
+    internal void SetRoomName(string value) {
+        if (roomNameInput != null && string.IsNullOrEmpty(roomNameInput.text)) roomNameInput.text = value ?? "";
+    }
+
+    internal void ShowJoinPassword(SteamRoomSummary room, bool waitingForTitle = false) {
         if (joinPasswordOverlay == null) return;
-        var name = string.IsNullOrEmpty(room?.Name) ? "Steam 房间" : room.Name;
-        var host = string.IsNullOrEmpty(room?.HostName) ? "房主未知" : room.HostName;
-        joinRoomDetails.text = name + "\n" + host + "   " + Math.Max(1, room?.MemberCount ?? 1) + "/" + Math.Max(1, room?.MemberLimit ?? 1);
-        joinPasswordError.text = "";
+        if (!ModalOpen) previousSelection = EventSystem.current?.currentSelectedGameObject;
+        SetName(joinDetails, SingleLine(room?.Name, "Steam 房间"));
+        joinMembers.text = MemberText(room);
+        joinPasswordError.color = Muted;
+        joinPasswordError.text = waitingForTitle ? "确认密码后，返回主菜单再加入。" : "";
+        confirmJoinButton.GetComponent<SteamRegisterControl>().Label.text = waitingForTitle ? "确认密码" : "加入房间";
         joinPasswordInput.text = "";
+        page.interactable = false;
+        page.blocksRaycasts = false;
         joinPasswordOverlay.SetActive(true);
-        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(joinPasswordInput.gameObject);
+        EnsureFocus();
     }
+
     internal void SetJoinPasswordError(string value) {
-        if (joinPasswordError != null) joinPasswordError.text = value ?? "";
+        if (joinPasswordError == null) return;
+        joinPasswordError.color = Error;
+        joinPasswordError.text = value ?? "";
     }
+
     internal void HideJoinPassword() {
-        if (joinPasswordOverlay == null) return;
-        if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == joinPasswordInput.gameObject)
-            EventSystem.current.SetSelectedGameObject(null);
+        if (!ModalOpen) return;
+        var events = EventSystem.current;
+        if (events != null && Owns(events.currentSelectedGameObject, joinPasswordOverlay)) events.SetSelectedGameObject(null);
         joinPasswordInput.text = "";
         joinPasswordError.text = "";
         joinPasswordOverlay.SetActive(false);
+        page.interactable = true;
+        page.blocksRaycasts = true;
+        UpdateNavigation();
+        if (IsVisible && Owns(previousSelection, root) && Usable(previousSelection.GetComponent<Selectable>()))
+            events?.SetSelectedGameObject(previousSelection);
+        previousSelection = null;
+        EnsureFocus();
     }
-    internal void SetRoomName(string value) { if (roomNameInput != null && string.IsNullOrEmpty(roomNameInput.text)) roomNameInput.text = value ?? ""; }
 
-    internal void Render(string detail, string playerName, bool ready, bool busy, bool hosting, bool pending,
-        bool friends, IReadOnlyList<SteamRoomSummary> rooms, bool canCreate, bool canRefresh) {
+    internal void Render(string detail, string playerName, bool ready, bool busy, bool hosting, bool inRoom, bool pending,
+        bool waitingForTitle, bool friends, IReadOnlyList<SteamRoomSummary> rooms, RoomSearchState search, bool canCreate, bool canRefresh) {
         if (root == null) return;
+        var changedTab = friendsMode != friends;
         friendsMode = friends;
-        subtitle.text = playerName.Length == 0 ? "浏览公开大厅，或从好友邀请加入" : "Steam 玩家：" + playerName;
+        this.busy = busy;
+        this.canCreate = canCreate;
+        returnToTitle = waitingForTitle;
         status.text = detail ?? "";
-        roomCount.text = rooms == null ? "" : rooms.Count + " 个房间";
-        publicTab.interactable = !busy && ready; friendsTab.interactable = !busy && ready; refreshButton.interactable = canRefresh;
-        createButton.interactable = canCreate; invitationButton.gameObject.SetActive(pending); invitationButton.interactable = canCreate;
-        inviteButton.gameObject.SetActive(hosting); inviteButton.interactable = hosting;
-        leaveButton.gameObject.SetActive(busy); leaveButton.interactable = busy;
-        ColorizeTab(publicTab, !friendsMode); ColorizeTab(friendsTab, friendsMode);
-        var signature = (friendsMode ? "F" : "P") + "|" + string.Join(";", (rooms ?? Array.Empty<SteamRoomSummary>()).Select(r => r.Lobby + ":" + r.MemberCount + ":" + r.Name));
-        if (signature != roomSignature) { roomSignature = signature; RebuildCards(rooms); }
-        foreach (var card in cards) {
-            var button = card == null ? null : card.GetComponent<Button>();
-            if (button != null) button.interactable = !busy && ready;
+        SetTab(publicTab, !friends, ready && !busy);
+        SetTab(friendsTab, friends, ready && !busy);
+        SetEnabled(refreshButton, canRefresh);
+        manageRoom.SetActive(busy);
+        inviteButton.gameObject.SetActive(hosting);
+        leaveButton.GetComponent<SteamRegisterControl>().Label.text = inRoom ? "离开房间" : "取消当前操作";
+        invitationButton.gameObject.SetActive(pending);
+        SetEnabled(invitationButton, canCreate);
+        status.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 220);
+        localVersion.text = "本机版本 " + SteamRoomRules.ClientVersion;
+        if (busy || !ready) formOpen = false;
+        RenderActions(ready);
+
+        var listed = ready && search != RoomSearchState.Searching ? rooms : null;
+        UpdateRows(listed ?? Array.Empty<SteamRoomSummary>(), ready && !busy);
+        if (changedTab) {
+            scroll.StopMovement();
+            roomContent.anchoredPosition = Vector2.zero;
         }
-        if (rooms == null || rooms.Count == 0) empty.text = friendsMode ? "没有发现好友正在主持房间" : "没有发现公开房间\n点击“刷新”重新搜索";
+        UpdateScrollThumb();
+        roomCount.text = !ready || search == RoomSearchState.Searching || search == RoomSearchState.Failed ? "" : rows.Count + " 个房间";
+        RenderEmpty(ready, inRoom, pending && waitingForTitle, search);
+        UpdateNavigation();
+        EnsureFocus();
     }
 
-    private void RebuildCards(IReadOnlyList<SteamRoomSummary> rooms) {
-        foreach (var card in cards) if (card != null) Object.Destroy(card); cards.Clear();
-        var count = rooms == null ? 0 : rooms.Count;
-        empty.gameObject.SetActive(count == 0);
-        if (rooms == null) return;
-        foreach (var room in rooms) {
-            var card = Button("Room " + room.Lobby, roomContent, new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(880, 78), room.Name, () => joinRoom(room));
-            var layout = card.gameObject.AddComponent<LayoutElement>(); layout.preferredHeight = 78; layout.flexibleWidth = 1;
-            var label = card.GetComponentInChildren<Text>(); label.alignment = TextAnchor.MiddleLeft; label.fontSize = 22;
-            label.text = room.Name + "\n" + room.HostName + "   " + room.MemberCount + "/" + room.MemberLimit + (room.HasPassword ? "   [密码]" : "   [开放]");
-            label.rectTransform.offsetMin = new Vector2(24, 8); label.rectTransform.offsetMax = new Vector2(-24, -8);
-            cards.Add(card.gameObject);
+    private void RenderEmpty(bool ready, bool inRoom, bool waiting, RoomSearchState search) {
+        emptyState.SetActive(rows.Count == 0);
+        if (rows.Count != 0) return;
+        var (title, hint) = !ready ? ("Steam 未就绪", "连接 Steam 后，再打开大厅列表。")
+            : busy ? (inRoom ? "你已在房间里" : "正在处理连接", "当前进度显示在下方。")
+            : waiting ? ("等待返回主菜单", "返回后可加入刚才选中的房间。")
+            : search == RoomSearchState.Searching ? ("正在搜索公开大厅", "请等候 Steam 返回房间列表。")
+            : search == RoomSearchState.Failed ? (friendsMode ? "暂时无法读取好友房间" : "大厅搜索失败", "选择刷新，重新查询。")
+            : friendsMode ? ("没有好友房间", "这里仅显示正在主持的 Steam 好友。也可以接受好友邀请。")
+            : ("没有公开大厅", "可以刷新列表，或创建一个房间。");
+        emptyTitle.text = title;
+        emptyHint.text = hint;
+    }
+
+    private void SetFormOpen(bool open) {
+        if (open && !canCreate) return;
+        formOpen = open;
+        if (!open) ClearPassword();
+        RenderActions(true);
+        UpdateNavigation();
+        (open ? (Selectable)roomNameInput : openCreateButton).Select();
+    }
+
+    private void RenderActions(bool ready) {
+        var open = formOpen && ready && !busy;
+        openCreateButton.gameObject.SetActive(!open && !busy);
+        SetEnabled(openCreateButton, canCreate);
+        createForm.SetActive(open);
+        roomNameInput.interactable = canCreate;
+        passwordInput.interactable = canCreate;
+        SetEnabled(createButton, canCreate, Ink);
+
+        var top = BrowserTop + (open ? FormReserve : 0);
+        if (Mathf.Approximately(browser.anchoredPosition.y, -top)) return;
+        browser.anchoredPosition = new Vector2(Inset, -top);
+        browser.sizeDelta = new Vector2(ListWidth, ListBottom - top);
+        scroll.viewport.sizeDelta = new Vector2(ListWidth, ListBottom - top - ColumnHeight);
+        ClampListOffset();
+        UpdateScrollThumb();
+    }
+
+    private void UpdateRows(IReadOnlyList<SteamRoomSummary> rooms, bool roomActionsAvailable) {
+        var ordered = rows.Count == rooms.Count;
+        for (var i = 0; ordered && i < rooms.Count; i++) ordered = rows[i].Room.Lobby == rooms[i].Lobby;
+        if (!ordered) {
+            var byLobby = rows.ToDictionary(r => r.Room.Lobby);
+            rows.Clear();
+            for (var i = 0; i < rooms.Count; i++) {
+                var room = rooms[i];
+                if (!byLobby.TryGetValue(room.Lobby, out var row)) row = BuildRow(room);
+                else byLobby.Remove(room.Lobby);
+                row.Button.GetComponent<RectTransform>().anchoredPosition = new Vector2(0, -i * RowHeight);
+                rows.Add(row);
+            }
+            foreach (var row in byLobby.Values) {
+                row.Button.gameObject.SetActive(false);
+                Object.Destroy(row.Button.gameObject);
+            }
+            roomContent.sizeDelta = new Vector2(ListWidth, rows.Count * RowHeight);
+            ClampListOffset();
+        }
+        for (var i = 0; i < rows.Count; i++) {
+            var row = rows[i];
+            var room = rooms[i];
+            row.Room = room; // The click uses the latest metadata, even when a row is reused.
+            SetName(row.Name, SingleLine(room.Name, "Steam 房间"));
+            SetName(row.Host, SingleLine(room.HostName, "未知"));
+            row.Members.text = MemberText(room);
+            row.Access.text = room.HasPassword ? "需密码" : "开放";
+            row.Version.text = SingleLine(room.RoomVersion, "未知");
+            row.Access.color = room.HasPassword ? TextColor : Muted;
+            var full = room.MemberLimit > 0 && room.MemberCount >= room.MemberLimit;
+            row.Button.interactable = roomActionsAvailable && !full;
+            row.Action.text = full ? "已满" : !roomActionsAvailable ? "—" : returnToTitle ? "选定  ›" : "加入  ›";
+            row.Action.color = row.Button.interactable ? TextColor : Disabled;
         }
     }
 
-    private void ColorizeTab(Button button, bool selected) {
-        if (button == null) return;
-        var image = button.GetComponent<Image>(); image.color = selected ? Blue : new Color(.07f, .14f, .25f, .9f);
-        var label = button.GetComponentInChildren<Text>(); if (label != null) label.color = selected ? Color.white : Muted;
-    }
-    private void SelectDefault() {
-        var target = refreshButton != null && refreshButton.interactable ? refreshButton.gameObject : backButton?.gameObject;
-        if (target != null && EventSystem.current != null) EventSystem.current.SetSelectedGameObject(target);
+    private RoomRow BuildRow(SteamRoomSummary room) {
+        var target = new RoomRow { Room = room };
+        var button = Control("Room " + room.Lobby, roomContent, 0, 0, ListWidth, RowHeight, () => joinRoom(target.Room));
+        target.Button = button;
+        ConfigureColors(button, Color.clear, Surface, Hover);
+        Block("Row divider", button.transform, 0, RowHeight - 1, ListWidth, 1, Rule);
+        target.Name = Label("Room name", button.transform, RoomX, 4, RoomWidth, 30, 23, TextColor);
+        target.Host = Label("Room host", button.transform, HostX, 4, HostWidth, 30, 18, Muted, alignment: TextAnchor.MiddleCenter);
+        target.Members = Label("Room members", button.transform, CountX, 0, CountWidth, RowHeight, 20, TextColor, alignment: TextAnchor.MiddleCenter);
+        target.Access = Label("Room access", button.transform, AccessX, 0, AccessWidth, RowHeight, 19, Muted, alignment: TextAnchor.MiddleCenter);
+        target.Version = Label("Room version", button.transform, VersionX, 0, VersionWidth, RowHeight, 17, Muted, alignment: TextAnchor.MiddleCenter);
+        target.Action = Label("Room action", button.transform, 1050, 0, 140, RowHeight, 20, TextColor, alignment: TextAnchor.MiddleRight);
+        button.GetComponent<SteamRegisterControl>().Selected = () => RevealRow((RectTransform)button.transform);
+        return target;
     }
 
-    private Button Button(string name, Transform parent, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size, string label, Action action) {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button)); go.transform.SetParent(parent, false);
-        var rect = (RectTransform)go.transform; rect.anchorMin = rect.anchorMax = anchor; rect.pivot = pivot; rect.anchoredPosition = position; rect.sizeDelta = size;
-        var image = go.GetComponent<Image>(); image.color = new Color(.09f, .18f, .32f, .95f);
-        var button = go.GetComponent<Button>(); button.onClick.AddListener(() => action?.Invoke());
-        var colors = button.colors; colors.normalColor = image.color; colors.highlightedColor = Blue; colors.pressedColor = BlueBright; colors.disabledColor = Disabled; button.colors = colors;
-        var text = Text("Label", go.transform, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, 18, TextAnchor.MiddleCenter, Ivory); text.text = label; text.resizeTextForBestFit = true; text.resizeTextMinSize = 13; text.resizeTextMaxSize = 22;
-        text.rectTransform.anchorMin = Vector2.zero; text.rectTransform.anchorMax = Vector2.one; text.rectTransform.offsetMin = Vector2.zero; text.rectTransform.offsetMax = Vector2.zero;
+    private void RevealRow(RectTransform row) {
+        var offset = roomContent.anchoredPosition.y;
+        var top = -row.anchoredPosition.y;
+        var viewHeight = scroll.viewport.rect.height;
+        var y = Mathf.Clamp(offset, top + RowHeight - viewHeight, top);
+        if (Mathf.Approximately(offset, y)) return;
+        scroll.StopMovement();
+        roomContent.anchoredPosition = new Vector2(0, y);
+    }
+
+    private void UpdateScrollThumb() {
+        var height = scroll.viewport.rect.height;
+        var extent = roomContent.rect.height;
+        scrollThumb.enabled = extent > height;
+        if (!scrollThumb.enabled) return;
+        var thumbHeight = Mathf.Max(36, height * height / extent);
+        var y = Mathf.Clamp01(roomContent.anchoredPosition.y / (extent - height));
+        scrollThumb.rectTransform.sizeDelta = new Vector2(3, thumbHeight);
+        scrollThumb.rectTransform.anchoredPosition = new Vector2(ListWidth - 3, -ColumnHeight - (height - thumbHeight) * y);
+    }
+
+    private void ClampListOffset() {
+        scroll.StopMovement();
+        var y = Mathf.Clamp(roomContent.anchoredPosition.y, 0, Mathf.Max(0, roomContent.rect.height - scroll.viewport.rect.height));
+        roomContent.anchoredPosition = new Vector2(0, y);
+    }
+
+    private void UpdateNavigation() {
+        var toolbar = new Selectable[] { publicTab, friendsTab, refreshButton, openCreateButton }.Where(Usable).ToArray();
+        var form = new Selectable[] { roomNameInput, passwordInput, closeCreateButton, createButton }.Where(Usable).ToArray();
+        var list = rows.Select(r => (Selectable)r.Button).Where(Usable).ToArray();
+        var footer = new Selectable[] { inviteButton, leaveButton, invitationButton }.Where(Usable).ToArray();
+        var firstRowOrFooter = list.FirstOrDefault() ?? footer.FirstOrDefault() ?? backButton;
+
+        Navigate(backButton, down: toolbar.LastOrDefault() ?? form.LastOrDefault() ?? firstRowOrFooter);
+        for (var i = 0; i < toolbar.Length; i++) Navigate(toolbar[i], up: backButton,
+            down: form.FirstOrDefault() ?? firstRowOrFooter,
+            left: i > 0 ? toolbar[i - 1] : null, right: i + 1 < toolbar.Length ? toolbar[i + 1] : null);
+        for (var i = 0; i < form.Length; i++) Navigate(form[i], up: toolbar.LastOrDefault() ?? backButton,
+            down: firstRowOrFooter, left: i > 0 ? form[i - 1] : null, right: i + 1 < form.Length ? form[i + 1] : null);
+        for (var i = 0; i < list.Length; i++) Navigate(list[i], up: i > 0 ? list[i - 1] : form.LastOrDefault() ?? toolbar.LastOrDefault() ?? backButton,
+            down: i + 1 < list.Length ? list[i + 1] : footer.FirstOrDefault());
+        for (var i = 0; i < footer.Length; i++) Navigate(footer[i], up: list.LastOrDefault() ?? form.LastOrDefault() ?? toolbar.LastOrDefault() ?? backButton,
+            left: i > 0 ? footer[i - 1] : null, right: i + 1 < footer.Length ? footer[i + 1] : null);
+    }
+
+    private void EnsureFocus() {
+        if (!IsVisible || EventSystem.current == null) return;
+        var current = EventSystem.current.currentSelectedGameObject;
+        if (ModalOpen) {
+            if (!Owns(current, joinPasswordOverlay)) joinPasswordInput.Select();
+            return;
+        }
+        if (Owns(current, root) && Usable(current.GetComponent<Selectable>())) return;
+        Selectable first = rows.Select(r => r.Button).FirstOrDefault(Usable);
+        first ??= Usable(refreshButton) ? refreshButton : Usable(publicTab) ? publicTab : backButton;
+        first.Select();
+    }
+
+    private void Cancel() {
+        if (ModalOpen) cancelPasswordJoin();
+        else if (formOpen && Usable(closeCreateButton)) SetFormOpen(false);
+        else back();
+    }
+
+    private static bool Owns(GameObject child, GameObject ancestor) => child != null && child.transform.IsChildOf(ancestor.transform);
+    private static bool Usable(Selectable item) => item != null && item.gameObject.activeInHierarchy && item.IsInteractable();
+    private static void Navigate(Selectable item, Selectable up = null, Selectable down = null, Selectable left = null, Selectable right = null) =>
+        item.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = up, selectOnDown = down, selectOnLeft = left, selectOnRight = right };
+
+    private static void SetEnabled(Button button, bool enabled, Color? enabledColor = null) {
+        button.interactable = enabled;
+        button.GetComponent<SteamRegisterControl>().Label.color = enabled ? enabledColor ?? TextColor : Disabled;
+    }
+
+    private static void SetTab(Button tab, bool selected, bool available) {
+        var colors = tab.colors;
+        colors.normalColor = colors.disabledColor = selected ? Surface : Color.clear;
+        tab.colors = colors;
+        SetEnabled(tab, available, selected ? TextColor : Muted);
+    }
+
+    private static string SingleLine(string value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback
+        : value.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ').Trim();
+    private static void SetName(Text text, string value) {
+        if (text.text == value) return;
+        var settings = text.GetGenerationSettings(Vector2.zero);
+        var maxWidth = text.rectTransform.rect.width * text.pixelsPerUnit;
+        var generator = text.cachedTextGeneratorForLayout;
+        if (value.Length == 0 || generator.GetPreferredWidth(value, settings) <= maxWidth) {
+            text.text = value;
+            return;
+        }
+        // Keep combined characters intact when truncating a long Steam nickname.
+        var breaks = StringInfo.ParseCombiningCharacters(value);
+        var first = 0;
+        var last = breaks.Length - 1;
+        while (first < last) {
+            var middle = (first + last + 1) / 2;
+            if (generator.GetPreferredWidth(value.Substring(0, breaks[middle]) + "…", settings) <= maxWidth) first = middle;
+            else last = middle - 1;
+        }
+        text.text = value.Substring(0, breaks[first]) + "…";
+    }
+
+    private static string MemberText(SteamRoomSummary room) => room == null || room.MemberLimit <= 0 ? "—"
+        : Math.Max(0, room.MemberCount) + " / " + room.MemberLimit;
+
+    private Button ActionButton(string name, Transform parent, float x, float y, float w, float h, string label, Action action, bool primary = false) {
+        var button = Control(name, parent, x, y, w, h, action);
+        if (primary) ConfigureColors(button, TextColor, Color.white, Muted, Rule);
+        else ConfigureColors(button, Surface, Hover, Press, Surface);
+        button.GetComponent<SteamRegisterControl>().Label = Label("Label", button.transform, 10, 0, w - 20, h, 20,
+            primary ? Ink : TextColor, label, TextAnchor.MiddleCenter);
         return button;
     }
-    private InputField Input(string name, Transform parent, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size, string placeholder, bool concealed) {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(ImeSafeInputField)); go.transform.SetParent(parent, false);
-        var rect = (RectTransform)go.transform; rect.anchorMin = rect.anchorMax = anchor; rect.pivot = pivot; rect.anchoredPosition = position; rect.sizeDelta = size;
-        var image = go.GetComponent<Image>(); image.color = new Color(.02f, .05f, .11f, .95f);
-        var text = Text("Text", go.transform, Vector2.zero, Vector2.zero, new Vector2(18, 0), new Vector2(-36, 0), 18, TextAnchor.MiddleLeft, Ivory);
-        var hint = Text("Placeholder", go.transform, Vector2.zero, Vector2.zero, new Vector2(18, 0), new Vector2(-36, 0), 18, TextAnchor.MiddleLeft, new Color(Muted.r, Muted.g, Muted.b, .75f)); hint.text = placeholder;
-        text.rectTransform.anchorMin = hint.rectTransform.anchorMin = Vector2.zero; text.rectTransform.anchorMax = hint.rectTransform.anchorMax = Vector2.one;
-        text.rectTransform.offsetMin = hint.rectTransform.offsetMin = new Vector2(18, 0); text.rectTransform.offsetMax = hint.rectTransform.offsetMax = new Vector2(-18, 0);
-        var input = go.GetComponent<ImeSafeInputField>(); input.textComponent = text; input.placeholder = hint; input.targetGraphic = image; input.characterLimit = concealed ? 64 : 32; input.lineType = InputField.LineType.SingleLine; input.inputType = concealed ? InputField.InputType.Password : InputField.InputType.Standard;
+
+    private Button Control(string name, Transform parent, float x, float y, float w, float h, Action action) {
+        var image = Block(name, parent, x, y, w, h, Color.clear);
+        image.raycastTarget = true;
+        var button = image.gameObject.AddComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(() => action());
+        button.gameObject.AddComponent<SteamRegisterControl>().Cancel = Cancel;
+        Navigate(button);
+        return button;
+    }
+
+    private InputField Input(string name, Transform parent, float x, float y, float w, string placeholder, bool concealed) {
+        const float height = 46;
+        var image = Block(name, parent, x, y, w, height, Color.clear);
+        image.raycastTarget = true;
+        Block("Input rule", image.transform, 0, height - 1, w, 1, Rule);
+        var text = Label("Text", image.transform, 13, 0, w - 26, height, 21, TextColor);
+        var hint = Label("Placeholder", image.transform, 13, 0, w - 26, height, 20, Muted, placeholder);
+        var input = image.gameObject.AddComponent<ImeSafeInputField>();
+        input.textComponent = text;
+        input.placeholder = hint;
+        input.targetGraphic = image;
+        input.characterLimit = concealed ? 64 : 32;
+        input.lineType = InputField.LineType.SingleLine;
+        input.inputType = concealed ? InputField.InputType.Password : InputField.InputType.Standard;
+        ConfigureColors(input, Ink, Hover, Press, Surface);
+        input.gameObject.AddComponent<SteamRegisterControl>().Cancel = Cancel;
+        Navigate(input);
         return input;
     }
-    private static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size) {
-        var go = new GameObject(name, typeof(RectTransform)); go.transform.SetParent(parent, false); var rect = (RectTransform)go.transform;
-        rect.anchorMin = rect.anchorMax = anchor; rect.pivot = pivot; rect.anchoredPosition = position; rect.sizeDelta = size; return rect;
+
+    private static void ConfigureColors(Selectable item, Color normal, Color focus, Color press, Color disabled = default) {
+        item.targetGraphic.color = Color.white;
+        item.transition = Selectable.Transition.ColorTint;
+        item.colors = new ColorBlock { normalColor = normal, highlightedColor = focus, selectedColor = focus, pressedColor = press,
+            disabledColor = disabled, colorMultiplier = 1, fadeDuration = .08f };
     }
-    private Text Text(string name, Transform parent, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size, int sizePx, TextAnchor alignment, Color color) {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Text)); go.transform.SetParent(parent, false); var rect = (RectTransform)go.transform;
-        rect.anchorMin = rect.anchorMax = anchor; rect.pivot = pivot; rect.anchoredPosition = position; rect.sizeDelta = size;
-        var text = go.GetComponent<Text>(); text.font = font; text.fontSize = sizePx; text.alignment = alignment; text.color = color; text.supportRichText = false; text.raycastTarget = false; text.horizontalOverflow = HorizontalWrapMode.Wrap; text.verticalOverflow = VerticalWrapMode.Truncate;
+
+    private Text Label(string name, Transform parent, float x, float y, float w, float h, int size, Color color,
+        string label = "", TextAnchor alignment = TextAnchor.MiddleLeft, bool multiline = false) {
+        var text = Box(name, parent, x, y, w, h).gameObject.AddComponent<Text>();
+        text.font = font;
+        text.fontSize = size;
+        text.alignment = alignment;
+        text.color = color;
+        text.supportRichText = false;
+        text.raycastTarget = false;
+        var wraps = multiline || alignment == TextAnchor.UpperLeft;
+        text.horizontalOverflow = wraps ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+        text.verticalOverflow = wraps ? VerticalWrapMode.Truncate : VerticalWrapMode.Overflow;
+        text.text = label;
         return text;
     }
-    private static Image Fill(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 position, Vector2 size, Color color) {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Image)); go.transform.SetParent(parent, false); var rect = (RectTransform)go.transform;
-        rect.anchorMin = anchorMin; rect.anchorMax = anchorMax; rect.pivot = new Vector2(.5f, .5f); rect.anchoredPosition = position; rect.sizeDelta = size; var image = go.GetComponent<Image>(); image.color = color; return image;
+
+    private static RectTransform Box(string name, Transform parent, float x, float y, float w, float h, bool centered = false) {
+        var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = centered ? new Vector2(.5f, .5f) : TopLeft;
+        rect.anchoredPosition = new Vector2(x, -y);
+        rect.sizeDelta = new Vector2(w, h);
+        return rect;
     }
-    public void Dispose() { if (root != null) Object.Destroy(root); }
+
+    private static Image Block(string name, Transform parent, float x, float y, float w, float h, Color color) {
+        var image = Box(name, parent, x, y, w, h).gameObject.AddComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    private static void Border(Transform parent, float width, float height) {
+        Block("Top border", parent, 0, 0, width, 1, Rule);
+        Block("Bottom border", parent, 0, height - 1, width, 1, Rule);
+        Block("Left border", parent, 0, 1, 1, height - 2, Rule);
+        Block("Right border", parent, width - 1, 1, 1, height - 2, Rule);
+    }
+
+    private static Image Layer(string name, Transform parent, Color color, bool raycast = false) {
+        var image = Block(name, parent, 0, 0, 0, 0, color);
+        Stretch(image.rectTransform);
+        image.raycastTarget = raycast;
+        return image;
+    }
+
+    private static void Stretch(RectTransform rect) {
+        rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+    }
+
+    public void Dispose() {
+        Hide();
+        if (root != null) Object.Destroy(root);
+        if (ownsFont) Object.Destroy(font);
+    }
+
+    private sealed class RoomRow {
+        internal SteamRoomSummary Room;
+        internal Button Button;
+        internal Text Name, Host, Members, Access, Version, Action;
+    }
+}
+
+internal sealed class SteamRegisterControl : MonoBehaviour, ISelectHandler, ICancelHandler {
+    internal Action Selected, Cancel;
+    internal Text Label;
+    public void OnSelect(BaseEventData data) => Selected?.Invoke();
+    public void OnCancel(BaseEventData data) { Cancel?.Invoke(); data.Use(); }
 }

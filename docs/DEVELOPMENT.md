@@ -116,7 +116,7 @@
 
 0.3.3 正式交付使用 `Package.ps1 -SteamModule -UserRequestedRelease`，核验使用 `Verify-Release.ps1 -SteamModule -UserRequestedRelease`，默认打包两版。0.3.3 使用冻结的生产二进制，校验 10 项核心、19 项安装器及 5 组双客户端记录。选择 `-ReleaseVersion 0.3.2` 可用原有验证要求核对历史交付。
 
-0.3.4-rc1 GitHub 候选发布使用 `Package.ps1 -CandidateVersion 0.3.4-rc1 -SteamModule -UserRequestedRelease`，核验使用 `Verify-Release.ps1` 的同一候选版本参数，默认产出 Legacy 与 Unity6 两包。该版执行 17 项相关核心检查和 3 组 Unity6 双端专项；Legacy 只记录生产构建、核心检查与打包校验，因为当前没有 Legacy 隔离游戏副本。实机记录只绑定 Unity6 最终 DLL 哈希，不能外推到 Legacy。
+0.3.4-rc2 本地玩家测试包使用 `Package.ps1 -LocalCandidateVersion 0.3.4-rc2 -SteamModule`，默认产出 Legacy 与 Unity6 两套 Windows／源码 ZIP 和 SHA-256 文件。该通道只声明包体与依赖完整性，不代替发布候选所需的全量验证。Unity6 Steam 页面入口、转场、外部点击拦截和返回主菜单由隔离双端 `connection-menu` 实机检查；Legacy 构建和包校验通过，但没有 Legacy 隔离游戏副本。真实 Steam 双账号、邀请和跨机器网络仍待玩家实测。
 
 0.3.1 正式交付使用 `Package.ps1 -SteamModule -UserRequestedRelease`，核验使用 `Verify-Release.ps1 -SteamModule -UserRequestedRelease`，默认两版。当前入口转到 `Package-Current.ps1`，校验本版 15 项核心、安装器，以及每版菜单、两种典雅钥匙门后灵魂战士入场、水道原生屏障四组最终生产哈希结果；不要求或声称重跑完整矩阵。打包不重建已冻结生产 DLL。历史候选版和受击修订仍走原记录。证据见 `docs/evidence/development-validation-0.3.1.json`。
 

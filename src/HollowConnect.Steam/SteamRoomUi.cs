@@ -17,22 +17,25 @@ internal sealed partial class SteamRoomRuntime {
     private Text roomStatus;
     private SteamRoomCanvasUi roomCanvas;
     private readonly List<SteamRoomSummary> friendRooms = new();
-    private bool roomOpenRequested, roomUiBusy, showFriends, hostConfigWasVisible;
+    private bool roomOpenRequested, roomUiBusy, showFriends, hostConfigWasVisible, roomCanvasPendingShow;
     private double nextUiRefresh, nextFriendsRefresh;
+    private bool friendSearchFailed;
 
     internal bool Visible {
         get => roomCanvas != null && roomCanvas.IsVisible;
         set {
             roomOpenRequested = value;
-            if (!value) roomCanvas?.Hide();
-            else if (roomMenu != null && UIManager.instance != null && UIManager.instance.currentDynamicMenu == roomMenu)
-                roomCanvas?.Show();
+            if (!value) { roomCanvasPendingShow = false; roomCanvas?.Hide(); }
+            else if (roomMenu != null && UIManager.instance != null && UIManager.instance.currentDynamicMenu == roomMenu) {
+                roomCanvasPendingShow = true;
+                TryShowRoomCanvas();
+            }
         }
     }
 
     private void EnsureRoomMenu() {
         if (roomMenu != null) { gateway?.SetMenu(roomMenu); return; }
-        var builder = MenuUtils.CreateMenuBuilder("Steam 联机");
+        var builder = MenuUtils.CreateMenuBuilder("");
         // The MenuScreen is only a title/pause lifecycle shell. The visible
         // page is the custom Canvas created below.
         roomStatus = NativeConnectionMenu.Text(builder, "Steam shell", "", 0, 1, 1);
@@ -40,8 +43,8 @@ internal sealed partial class SteamRoomRuntime {
         roomStatus.gameObject.SetActive(false);
         roomCanvas = new SteamRoomCanvasUi(
             () => Guard(Host),
-            () => Guard(() => { if (showFriends) { nextFriendsRefresh = 0; ReadFriendRooms(); } else RefreshPublicRooms(); }),
-            () => Guard(() => { showFriends = true; nextFriendsRefresh = 0; ReadFriendRooms(); RefreshRoomMenu(); }),
+            () => Guard(() => { if (showFriends) ReadFriendRooms(); else RefreshPublicRooms(); RefreshRoomMenu(); }),
+            () => Guard(() => { showFriends = true; ReadFriendRooms(); RefreshRoomMenu(); }),
             () => Guard(() => { showFriends = false; RefreshPublicRooms(); RefreshRoomMenu(); }),
             () => Guard(JoinPending),
             room => Guard(() => QueueJoin(room)),
@@ -63,17 +66,18 @@ internal sealed partial class SteamRoomRuntime {
         if (ui == null || gm == null || gateway == null || roomUiBusy || gm.IsInSceneTransition ||
             !InputHandler.Instance.acceptingInput || ui.IsAnimatingMenus ||
             (ExternalConnectionGateway.AtTitle && ui.menuState == MainMenuState.SAVE_PROFILES) || phase == Phase.SelectingSave) return;
-        EnsureRoomMenu(); roomOpenRequested = false;
-        RefreshRoomMenu();
+        if (roomCanvasPendingShow) return;
+        EnsureRoomMenu(); roomOpenRequested = false; roomCanvasPendingShow = true;
         if (ExternalConnectionGateway.AtTitle) gateway.ShowMenu(roomMenu);
         else if (gm.gameState == GameState.PLAYING) gateway.ShowInGameMenu(roomMenu);
         else if (gm.gameState == GameState.PAUSED) ui.UIGoToDynamicMenu(roomMenu);
-        roomCanvas.Show();
         if (ready && !Busy && !showFriends) RefreshPublicRooms();
+        RefreshRoomMenu();
+        TryShowRoomCanvas();
     }
 
     private void CloseRoomMenu() {
-        roomOpenRequested = false;
+        roomOpenRequested = false; roomCanvasPendingShow = false;
         roomCanvas?.Hide();
         if (roomMenu == null || roomUiBusy || UIManager.instance == null || UIManager.instance.currentDynamicMenu != roomMenu) return;
         StartCoroutine(CloseNativeRoomMenu());
@@ -90,12 +94,23 @@ internal sealed partial class SteamRoomRuntime {
         } finally { roomUiBusy = false; }
     }
 
+    private void TryShowRoomCanvas() {
+        if (!roomCanvasPendingShow || roomCanvas == null || roomMenu == null) return;
+        var ui = UIManager.instance;
+        if (ui == null || ui.currentDynamicMenu != roomMenu || ui.menuState != MainMenuState.DYNAMIC_MENU ||
+            InputHandler.Instance == null || !InputHandler.Instance.acceptingInput) return;
+        roomCanvasPendingShow = false;
+        roomCanvas.Show();
+    }
+
+
     private void UpdateRoomMenu() {
         if (phase == Phase.ConfiguringHost && UIManager.instance != null) {
             if (UIManager.instance.currentDynamicMenu == hostConfigMenu) hostConfigWasVisible = true;
             else if (hostConfigWasVisible) CancelHostConfiguration();
         }
         if (roomOpenRequested && ExternalConnectionGateway.AtTitle) OpenRoomMenu();
+        TryShowRoomCanvas();
         if (roomCanvas == null || !roomCanvas.IsVisible || Now < nextUiRefresh) return;
         nextUiRefresh = Now + .25;
         RefreshRoomMenu();
@@ -103,23 +118,28 @@ internal sealed partial class SteamRoomRuntime {
 
     private void RefreshRoomMenu() {
         if (roomCanvas == null) return;
-        var available = ready && gateway != null && gateway.IsIdle && ExternalConnectionGateway.AtTitle && calls.Count == 0 && worker == null;
-        var pending = pendingLobby != 0 && !Busy;
-        if (!Busy && showFriends && ready && Now >= nextFriendsRefresh) { nextFriendsRefresh = Now + 2; ReadFriendRooms(); }
+        var waitingForTitle = gateway == null || !gateway.IsIdle || !ExternalConnectionGateway.AtTitle;
+        var available = ready && !Busy && !waitingForTitle && calls.Count == 0 && worker == null;
+        var pending = pendingLobby != 0 && !Busy && !passwordPromptPending;
+        if (!Busy && showFriends && ready && Now >= nextFriendsRefresh) ReadFriendRooms();
         if (ready && !Busy) {
             username = SteamRoomRules.NormalizePlayerName(SteamFriends.GetPersonaName(), local.m_SteamID);
             roomCanvas.SetRoomName(username + " 的房间");
         }
         var detail = lastError.Length != 0 ? lastError : status;
-        if (!Busy && !showFriends && ready && publicRooms.Count == 0 && lobbyListCall == null) detail += "\n未发现公开房间，可点击刷新或创建公开房间";
-        if (!Busy && showFriends && ready && friendRooms.Count == 0) detail += "\n未发现好友房间，可让好友发送邀请";
-        if (pendingLobby != 0 && Busy) detail += "\n收到好友邀请；结束当前连接后可加入";
-        if (calls.Count != 0 || lobbyListCall != null) detail += "\n正在等待 Steam 完成上一条请求…";
-        roomCanvas.Render(detail, username, ready, Busy, hosting && phase == Phase.Playing, pending,
-            showFriends, showFriends ? friendRooms : publicRooms, available, ready && !Busy && lobbyListCall == null);
+        if (pendingLobby != 0 && Busy) detail += "\n有待加入的房间；结束当前连接后可加入。";
+        else if (pending && waitingForTitle) detail = "房间已选定。请先结束当前连接并返回主菜单。";
+        if (calls.Count != 0 && !Busy) detail += "\n正在等待上一条 Steam 请求结束。";
+        var search = showFriends ? (friendSearchFailed ? RoomSearchState.Failed : RoomSearchState.Idle)
+            : lobbyListCall != null ? RoomSearchState.Searching : publicSearchFailed ? RoomSearchState.Failed : RoomSearchState.Idle;
+        var inRoom = phase == Phase.Playing;
+        roomCanvas.Render(detail, username, ready, Busy, hosting && inRoom, inRoom, pending, waitingForTitle,
+            showFriends, showFriends ? friendRooms : publicRooms, search, available,
+            ready && !Busy && (showFriends || lobbyListCall == null));
     }
 
     private void ReadFriendRooms() {
+        nextFriendsRefresh = Now + 2;
         try {
             var rooms = new List<SteamRoomSummary>(); var seen = new HashSet<ulong>();
             var count = Math.Min(256, SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate));
@@ -138,12 +158,17 @@ internal sealed partial class SteamRoomRuntime {
                 if (string.IsNullOrEmpty(host)) host = SteamFriends.GetFriendPersonaName(friend).Replace('\n', ' ').Replace('\r', ' ');
                 rooms.Add(new SteamRoomSummary {
                     Lobby = target, Name = name, HostName = host,
+                    RoomVersion = SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyClientVersion),
                     MemberCount = SteamMatchmaking.GetNumLobbyMembers(room),
-                    MemberLimit = Math.Max(1, SteamMatchmaking.GetLobbyMemberLimit(room)),
+                    MemberLimit = SteamMatchmaking.GetLobbyMemberLimit(room),
                     HasPassword = SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyHasPassword) == "1"
                 });
             }
             friendRooms.Clear(); friendRooms.AddRange(rooms);
-        } catch (Exception e) { lastError = "读取好友列表失败：" + e.Message; }
+            friendSearchFailed = false;
+        } catch (Exception e) {
+            if (!friendSearchFailed) Hkmp.Logging.Logger.Warn("读取好友列表失败：" + e.Message);
+            friendRooms.Clear(); friendSearchFailed = true;
+        }
     }
 }

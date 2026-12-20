@@ -9,6 +9,8 @@ $root=Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot/PackageDocumentation.ps1"
 $dist=Join-Path $root 'dist'
 $profiles=if($GameVersion -eq 'Both'){@('Legacy','Unity6')}else{@($GameVersion)}
+$taskUpdateDocument=Join-Path $root "docs/UPDATE-$Version.md"
+if(!(Test-Path -LiteralPath $taskUpdateDocument -PathType Leaf)){throw "Candidate update notes missing: $taskUpdateDocument"}
 $referenceVersion='0.3.1'
 # Read the pinned game compatibility metadata without assigning its tests to the candidate.
 $reference=Get-Content "$root/docs/evidence/development-validation-$referenceVersion.json" -Raw | ConvertFrom-Json
@@ -70,6 +72,7 @@ $sources=@(
         Get-HollowSourceFiles "$root/$path"
     }
     Get-HollowDocumentationFiles -Root $root -Version $referenceVersion -Audience Repository
+    Get-Item -LiteralPath $taskUpdateDocument
 )
 if($sources | Where-Object Extension -in '.dll','.exe','.pdb'){throw 'Build output in source selection'}
 $stage=Join-Path $dist ('.candidate-'+[Guid]::NewGuid().ToString('N'))
@@ -117,6 +120,7 @@ try {
             Copy-Item -LiteralPath "$root/$file" -Destination $package
         }
         Copy-HollowPackageDocumentation -Root $root -Destination $package -Version $referenceVersion
+        Copy-Item -LiteralPath $taskUpdateDocument -Destination (Join-Path $package "docs")
         $readme=[IO.File]::ReadAllText("$package/README.md") -replace '(?m)^\*\*当前版本：.*$',"**本地候选版 $Version** · $($metadata.gameVersion)"
         $readme=$readme -replace '(?m)^下载匹配游戏版本的完整包：.*$','请完整解压此 Windows 安装包，关闭游戏，再运行“一键安装.exe”。'
         Set-Content -LiteralPath "$package/README.md" -Value $readme -Encoding utf8
