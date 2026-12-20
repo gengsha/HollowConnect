@@ -80,7 +80,9 @@ internal sealed class SteamRoomCanvasUi : IDisposable {
         if (root != null) return;
         root = new GameObject("HollowConnect Steam Browser", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         root.SetActive(false);
-        root.transform.SetParent(Hkmp.Ui.UiManager.UiGameObject.transform, false);
+        // CanvasScaler only scales root canvases. A nested override-sorting
+        // canvas can clip the room window and input shield on Legacy.
+        Object.DontDestroyOnLoad(root);
         Stretch((RectTransform)root.transform);
         var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
