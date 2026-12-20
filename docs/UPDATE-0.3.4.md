@@ -19,3 +19,4 @@
 
 - `HollowConnect-0.3.4-windows.zip`：Legacy；`HollowConnect-0.3.4-unity6-windows.zip`：Unity6。完整解压后运行「一键安装.exe」，Steam 模块随包提供。
 - 最终构建的覆盖范围见[验证记录](evidence/development-validation-0.3.4.json)。本机原生 Steam、大厅与套接字检查不等同于真实双账号、邀请、跨机器或中继联机验证。
+- **已知问题（Unity6）**：假骑士迟入场回归中，主机的原生战斗已启动，但 Boss 仍停在休眠，两次测试都未通过。该项按发布请求列为例外，未视为修复。

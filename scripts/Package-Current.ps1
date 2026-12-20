@@ -30,7 +30,7 @@ $taskRequiredCases=if($task034){
 elseif($CandidateVersion){@('green-host','garden05','garden10','shade-soul')}
 else{@('menus','blackwave-host','blackwave-guest','defender')}
 $taskRequiredFullMatrix=$taskRc2 -or $task034
-$taskValidationScope=if($task034){'Core and installer checks, 12 room cases and 5 directed runtime checks per profile. Native Steam uses one account only.'}elseif($taskFinal){'Core, installer and scoped dual-client checks. See the release validation record for each profile.'}elseif($taskRc2){'353 core checks, the 12-case room matrix, three teammate-warp checks and two boss-wake checks per profile'}elseif($taskRc1){'17 directly related core checks; three scoped Unity6 dual-client cases. Legacy is build/core-only because no Legacy isolated game copies are present.'}elseif($CandidateVersion){'related core and four native encounter rooms per profile'}else{'related core, installer, menus and two native blackwave routes per profile'}
+$taskValidationScope=if($task034){'Core and installer checks, 12 room cases and 5 directed runtime checks per profile; see known issues for any authorized exception. Native Steam uses one account only.'}elseif($taskFinal){'Core, installer and scoped dual-client checks. See the release validation record for each profile.'}elseif($taskRc2){'353 core checks, the 12-case room matrix, three teammate-warp checks and two boss-wake checks per profile'}elseif($taskRc1){'17 directly related core checks; three scoped Unity6 dual-client cases. Legacy is build/core-only because no Legacy isolated game copies are present.'}elseif($CandidateVersion){'related core and four native encounter rooms per profile'}else{'related core, installer, menus and two native blackwave routes per profile'}
 if(!$SteamModule -or !$UserRequestedRelease){throw "$version delivery requires the requested release mode and tested Steam module."}
 $taskName="HollowConnect-$version"+$(if($GameVersion -eq 'Unity6'){'-unity6'})
 $package=Join-Path $root "dist/$taskName"
@@ -39,8 +39,14 @@ $taskAuthPath="docs/evidence/release-authorization-$version.json"
 $taskEvidence=Get-Content "$root/$taskEvidencePath" -Raw | ConvertFrom-Json
 $taskAuth=Get-Content "$root/$taskAuthPath" -Raw | ConvertFrom-Json
 $taskProfile=$taskEvidence.profiles | Where-Object profile -eq $GameVersion
+$taskWaived=@()
+if($task034 -and $GameVersion -eq 'Unity6'){
+    $taskWaived=@($taskProfile.waivedRuns | Where-Object {$_})
+    if($taskWaived.Count -gt 1){throw 'Only one specific Unity6 release exception is authorized'}
+}
+$taskRuns=@($taskProfile.runs)+$taskWaived
 if($taskEvidence.version -ne $version -or $taskEvidence.core.passed -ne $taskRequiredCore -or $taskEvidence.core.failed -ne 0 -or
-    @($taskProfile).Count -ne 1 -or @($taskProfile.runs).Count -ne $taskRequiredCases.Count -or
+    @($taskProfile).Count -ne 1 -or $taskRuns.Count -ne $taskRequiredCases.Count -or
     $taskEvidence.fullMatrixRerun -ne $taskRequiredFullMatrix -or $taskEvidence.retestOmitted -ne $false -or
     $taskAuth.version -ne $version -or $taskAuth.releaseChannel -ne $taskChannel -or !$taskAuth.userRequest -or
     $taskAuth.fullMatrixRerun -ne $taskRequiredFullMatrix -or $taskAuth.retestOmitted -ne $false){throw 'Incomplete scoped release evidence'}
@@ -77,17 +83,28 @@ if($task033 -or $task034){
 foreach($taskBinary in $taskProfile.production){
     if((Get-FileHash (Get-CurrentBinary $taskBinary.name)).Hash -ne $taskBinary.sha256){throw 'Production differs from final scoped tests'}
 }
-if(@($taskRequiredCases).Count -ne @($taskProfile.runs).Count -or (@($taskRequiredCases).Count -gt 0 -and @(Compare-Object @($taskRequiredCases) @($taskProfile.runs.case)).Count)){throw 'Wrong runtime case list'}
-foreach($taskRun in $taskProfile.runs){
+if(@($taskRequiredCases).Count -ne $taskRuns.Count -or (@($taskRequiredCases).Count -gt 0 -and @(Compare-Object @($taskRequiredCases) @($taskRuns.case)).Count)){throw 'Wrong runtime case list'}
+foreach($taskRun in $taskRuns){
     $taskRunDir=Join-Path $root ".test-results/$($taskRun.run)"
-    if($taskRun.status -ne 'passed' -or ($task034 -and $taskRun.run -notmatch '^v034-(legacy|unity6)-[a-z0-9-]+$')){throw 'Failed or invalid selected runtime case'}
-    & "$root/tests/Smoke/Assert-ProbeLogs.ps1" -RunPath $taskRunDir -RequireRuntimeFiles
+    $taskWaivedRun=$taskRun -in $taskWaived
+    if(($task034 -and $taskRun.run -notmatch '^v034-(legacy|unity6)-[a-z0-9-]+$') -or (!$taskWaivedRun -and $taskRun.status -ne 'passed')){throw 'Failed or invalid selected runtime case'}
+    if($taskWaivedRun){
+        $taskFailure='arena trigger starts native boss AI battle=Start enemies=1 boss=Dormant'
+        $taskException=$taskAuth.releaseException
+        if($taskRun.status -ne 'failed' -or $taskRun.case -ne 'final-boss-late-013' -or $taskRun.run -notmatch '^v034-unity6-[a-z0-9]+-final-boss-late-013$' -or
+            $taskException.profile -ne $GameVersion -or $taskException.case -ne $taskRun.case -or $taskException.run -ne $taskRun.run -or
+            $taskException.userRequest -cne '直接算过,继续' -or !(Test-Path -LiteralPath "$taskRunDir/host.failed" -PathType Leaf) -or
+            !(Select-String -LiteralPath "$taskRunDir/host.log" -SimpleMatch "FAIL $taskFailure" -Quiet)){throw 'Invalid authorized release exception'}
+    }else{
+        & "$root/tests/Smoke/Assert-ProbeLogs.ps1" -RunPath $taskRunDir -RequireRuntimeFiles
+    }
     if($task034){
         $gameDeps=Get-Content -LiteralPath "$taskRunDir/game-dependencies.json" -Raw | ConvertFrom-Json
         foreach($role in 'host','guest'){
             if(@($gameDeps | Where-Object {$_.role -eq $role -and $_.file -eq 'hollow_knight_Data/Managed/Assembly-CSharp.dll' -and $_.sha256 -eq $taskProfile.apiAssemblySha256}).Count -ne 1){throw 'Wrong dual-client game dependencies'}
         }
         $taskArtifactNames=@('binaries.json','game-dependencies.json','host.log','guest.log','host-unity.log','guest-unity.log')
+        if($taskWaivedRun){$taskArtifactNames+=@('host.failed')}
         if(@(Compare-Object $taskArtifactNames @($taskRun.artifacts.name)).Count){throw 'Wrong dual-client evidence inventory'}
     }
     if($task033 -or $task034){
@@ -102,6 +119,7 @@ foreach($taskRun in $taskProfile.runs){
         if(@(Compare-Object $requiredRuntimeNames @($taskBinaries.name)).Count){throw 'Runtime binary inventory differs'}
     }
     foreach($taskBinary in $taskBinaries){if(@($taskProfile.production | Where-Object {$_.name -eq $taskBinary.name -and $_.sha256 -eq $taskBinary.sha256}).Count -ne 1){throw 'Runtime hashes differ'}}
+    if($taskWaivedRun){continue}
     foreach($taskRole in 'host','guest'){
         if(!(Test-Path "$taskRunDir/$taskRole.done") -or (Test-Path "$taskRunDir/$taskRole.failed") -or !(Select-String -LiteralPath "$taskRunDir/$taskRole.log" -SimpleMatch 'FINAL PASS' -Quiet)){throw 'Incomplete endpoints'}
     }
