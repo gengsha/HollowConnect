@@ -12,6 +12,17 @@
 
 这份文档记录当前实现和边界，供后续 UI 重做接手。
 
+## 云端获取
+
+当前 Steam UI 源码和本交接文档已推送到 GitHub 分支 `codex/steam-room-ui-handoff`。云端工作区可从仓库根目录运行：
+
+```powershell
+git fetch origin codex/steam-room-ui-handoff
+git switch --track origin/codex/steam-room-ui-handoff
+```
+
+该分支基于 `v0.3.4-rc1`，包含尚未合并到 `master` 的 Steam UI、公开房间浏览和密码加入改动。后续视觉重做应在这个分支或从它派生的工作分支上继续，避免只从 release tag 读取源码。
+
 ## 当前 UI 架构
 
 - `SteamMod.cs` 提供 Mod 菜单入口“Steam 联机（F10）”。游戏标题页另有 Steam 入口。
