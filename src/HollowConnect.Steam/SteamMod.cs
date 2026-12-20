@@ -25,7 +25,7 @@ public sealed class SteamMod : Mod, ICustomMenuMod {
     }
     public List<IMenuMod.MenuEntry> GetMenuData(IMenuMod.MenuEntry? toggle) => new() {
         new IMenuMod.MenuEntry("Steam 联机（F10）", new[] {"关闭", "打开"},
-            "创建好友房间，邀请好友或加入好友主持的游戏。", i => { if (runtime != null) runtime.SetMenuVisible(i == 1); },
+            "浏览公开大厅，邀请好友或加入好友主持的游戏。", i => { if (runtime != null) runtime.SetMenuVisible(i == 1); },
             () => runtime != null && runtime.Visible ? 1 : 0)
     };
 }

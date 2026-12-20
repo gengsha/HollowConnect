@@ -17,9 +17,15 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
 #endif
     private static readonly FieldInfo OnlineSubsystemField = typeof(DesktopPlatform).GetField("onlineSubsystem", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo OnlineInitializedField = typeof(SteamOnlineSubsystem).GetField("didInitialize", BindingFlags.Instance | BindingFlags.NonPublic);
+    private const double LobbyMembershipGraceSeconds = 10;
     private enum Phase { Idle, ConfiguringHost, ReturningFromHostConfig, SelectingSave, StartingHost, CreatingLobby, JoiningLobby, ConnectingBridge, ConnectingGame, Playing }
+    private sealed class PendingSteamPeer {
+        internal SteamNativeLink Link;
+        internal double Deadline;
+    }
     private readonly List<IDisposable> callbacks = new(), calls = new(), completedCalls = new();
     private readonly Dictionary<uint, SteamNativeLink> peers = new();
+    private readonly Dictionary<uint, PendingSteamPeer> pendingPeers = new();
     private readonly SteamOperationEpoch epoch = new();
     private ExternalConnectionGateway gateway;
     private object lease;
@@ -33,10 +39,15 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
     private bool ready, hosting, quitting, cleaning;
     private ExternalConnectionGateway registeredGateway;
     private string presence, username = "", status = "等待游戏的 Steam 服务", lastError = "";
-    private string roomPassword = "";
+    private string roomPassword = "", roomName = "";
+    private readonly List<SteamRoomSummary> publicRooms = new();
+    private readonly HashSet<ulong> browserLobbyIds = new();
+    private CallResult<LobbyMatchList_t> lobbyListCall;
     private double nextCheck, deadline;
     private ulong joiningLobby, pendingLobby;
-    private bool pendingConfirmation;
+    private bool pendingConfirmation, passwordPromptPending, pendingRoomHasPassword;
+    private SteamRoomSummary pendingRoomSummary;
+    private double lobbyMembershipGraceUntil;
     private static double Now => Time.realtimeSinceStartup;
     private bool Busy => phase != Phase.Idle || lease != null;
     private static bool NativeInitialized {
@@ -107,9 +118,10 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             if (!hosting && phase == Phase.Playing && clientBridge != null && clientBridge.State != SteamBridgeClientState.Ready) {
                 Fail("Steam 房主连接已结束"); return;
             }
-            if (pendingLobby != 0 && !pendingConfirmation && !Busy && gateway != null && gateway.IsIdle &&
+            if (pendingLobby != 0 && !pendingConfirmation && !passwordPromptPending && !Busy && gateway != null && gateway.IsIdle &&
                 ExternalConnectionGateway.AtTitle && UIManager.instance != null && InputHandler.Instance.acceptingInput)
                 JoinPending();
+            AdmitPendingPeers();
             foreach (var key in peers.Where(p => p.Value.State == SteamBridgeLinkState.Closed).Select(p => p.Key).ToArray())
                 peers.Remove(key);
         } catch (Exception e) { Fail("Steam 联机错误：" + e.GetType().Name + " " + e.Message); }
@@ -130,6 +142,8 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             if (m.m_ulSteamIDLobby == lobby.m_SteamID) {
                 if (phase == Phase.JoiningLobby) ConnectHost();
                 else ValidateMembership();
+            } else if (browserLobbyIds.Contains(m.m_ulSteamIDLobby)) {
+                RebuildPublicRooms();
             }
         })));
     }
@@ -140,12 +154,66 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         if (SteamRoomRules.TryCommand(command, out id)) QueueJoin(id);
     }
 
-    private void QueueJoin(ulong id) {
+    private void QueueJoin(ulong id) => QueueJoin(id, null);
+
+    private void QueueJoin(SteamRoomSummary room) {
+        if (room == null) return;
+        QueueJoin(room.Lobby, room);
+    }
+
+    private void QueueJoin(ulong id, SteamRoomSummary summary) {
         var target = new CSteamID(id);
         if (!target.IsValid() || !target.IsLobby() || id == lobby.m_SteamID || id == joiningLobby) return;
-        pendingLobby = id; Visible = true;
+        EnsureRoomMenu();
+        pendingLobby = id;
+        pendingRoomSummary = summary ?? new SteamRoomSummary {
+            Lobby = id,
+            Name = SteamMatchmaking.GetLobbyData(target, SteamRoomRules.KeyRoomName),
+            HostName = SteamMatchmaking.GetLobbyData(target, SteamRoomRules.KeyHostName),
+            MemberCount = SteamMatchmaking.GetNumLobbyMembers(target),
+            MemberLimit = Math.Max(1, SteamMatchmaking.GetLobbyMemberLimit(target)),
+            HasPassword = SteamMatchmaking.GetLobbyData(target, SteamRoomRules.KeyHasPassword) == "1"
+        };
+        pendingRoomHasPassword = pendingRoomSummary.HasPassword;
+        roomPassword = "";
         pendingConfirmation = Busy || gateway == null || !gateway.IsIdle || !ExternalConnectionGateway.AtTitle;
-        status = pendingConfirmation ? "收到邀请；请结束当前游戏并返回主菜单，再点击加入邀请" : "收到邀请，等待主菜单就绪…";
+        Visible = true;
+        if (pendingRoomHasPassword) {
+            passwordPromptPending = true;
+            roomCanvas.ShowJoinPassword(pendingRoomSummary);
+            status = pendingConfirmation ? "该房间需要密码；请返回主菜单后加入" : "请输入房间密码";
+            return;
+        }
+        passwordPromptPending = false;
+        roomCanvas.HideJoinPassword();
+        status = pendingConfirmation ? "房间已选；请结束当前连接并返回主菜单后加入" : "正在准备加入房间…";
+    }
+
+    private void ConfirmPasswordJoin(string password) {
+        if (!passwordPromptPending || pendingLobby == 0) return;
+        var value = SteamBridgeProtocol.TrimPassword(password);
+        if (value.Length == 0) {
+            roomCanvas?.SetJoinPasswordError("请输入房间密码");
+            return;
+        }
+        roomPassword = value;
+        passwordPromptPending = false;
+        roomCanvas?.HideJoinPassword();
+        pendingConfirmation = Busy || gateway == null || !gateway.IsIdle || !ExternalConnectionGateway.AtTitle;
+        status = pendingConfirmation ? "密码已保存；请回到主菜单后加入房间" : "正在加入房间…";
+        if (!pendingConfirmation && UIManager.instance != null && InputHandler.Instance.acceptingInput) JoinPending();
+    }
+
+    private void CancelPasswordJoin() {
+        if (!passwordPromptPending && pendingLobby == 0) return;
+        pendingLobby = 0;
+        pendingConfirmation = false;
+        passwordPromptPending = false;
+        pendingRoomHasPassword = false;
+        pendingRoomSummary = null;
+        roomPassword = "";
+        roomCanvas?.HideJoinPassword();
+        status = "已取消加入房间";
     }
 
     private bool Begin() {
@@ -161,7 +229,9 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
 
     private void Host() {
         EnsureRoomMenu();
-        roomPassword = SteamBridgeProtocol.TrimPassword(roomPasswordInput?.text);
+        roomPassword = SteamBridgeProtocol.TrimPassword(roomCanvas?.RoomPassword);
+        roomName = SteamRoomRules.TrimRoomName(roomCanvas?.RoomName);
+        if (roomName.Length == 0) roomName = username + " 的房间";
         if (!Begin()) return;
         hosting = true; originalHost = local; session = Guid.NewGuid();
         Visible = false;
@@ -238,22 +308,79 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
                     !SetData(SteamRoomRules.KeyProtocol, SteamRoomRules.Protocol) ||
                     !SetData(SteamRoomRules.KeyVersion, Hkmp.Version.String) ||
                     !SetData(SteamRoomRules.KeyHost, local.m_SteamID.ToString(System.Globalization.CultureInfo.InvariantCulture)) ||
+                    !SetData(SteamRoomRules.KeyHostName, username) ||
+                    !SetData(SteamRoomRules.KeyRoomName, roomName) ||
+                    !SetData(SteamRoomRules.KeyHasPassword, roomPassword.Length == 0 ? "0" : "1") ||
                     !SetData(SteamRoomRules.KeySession, session.ToString("N")) ||
                     !SetData(SteamRoomRules.KeyReady, "1") || !SteamMatchmaking.SetLobbyJoinable(lobby, true)) {
                     Fail("发布 Steam 房间信息失败"); return;
                 }
-                PublishPresence(); phase = Phase.Playing; deadline = 0; status = "好友房间已创建，可以邀请好友";
+                PublishPresence(); phase = Phase.Playing; deadline = 0; status = "公开房间已创建，可以邀请好友";
             });
         });
-        calls.Add(result); result.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, SteamRoomRules.MaxMembers));
+        calls.Add(result); result.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePublic, SteamRoomRules.MaxMembers));
     }
 
     private bool SetData(string key, string value) => SteamMatchmaking.SetLobbyData(lobby, key, value);
     private string Data(string key) => SteamMatchmaking.GetLobbyData(lobby, key);
+
+    private void RefreshPublicRooms() {
+        if (!ready || lobbyListCall != null) return;
+        browserLobbyIds.Clear(); publicRooms.Clear(); status = "正在搜索 Steam 公开大厅…";
+        SteamMatchmaking.AddRequestLobbyListStringFilter(SteamRoomRules.KeyMarker, SteamRoomRules.Marker, ELobbyComparison.k_ELobbyComparisonEqual);
+        SteamMatchmaking.AddRequestLobbyListStringFilter(SteamRoomRules.KeyProtocol, SteamRoomRules.Protocol, ELobbyComparison.k_ELobbyComparisonEqual);
+        SteamMatchmaking.AddRequestLobbyListStringFilter(SteamRoomRules.KeyVersion, Hkmp.Version.String, ELobbyComparison.k_ELobbyComparisonEqual);
+        SteamMatchmaking.AddRequestLobbyListStringFilter(SteamRoomRules.KeyReady, "1", ELobbyComparison.k_ELobbyComparisonEqual);
+        SteamMatchmaking.AddRequestLobbyListFilterSlotsAvailable(1);
+        SteamMatchmaking.AddRequestLobbyListDistanceFilter(ELobbyDistanceFilter.k_ELobbyDistanceFilterWorldwide);
+        CallResult<LobbyMatchList_t> result = null;
+        result = CallResult<LobbyMatchList_t>.Create((match, io) => {
+            if (ReferenceEquals(lobbyListCall, result)) lobbyListCall = null;
+            Guard(() => {
+                if (io) { status = "Steam 大厅搜索失败，请重试"; return; }
+                for (var i = 0; i < match.m_nLobbiesMatching; i++) {
+                    var id = SteamMatchmaking.GetLobbyByIndex(i).m_SteamID;
+                    if (id == 0 || id == lobby.m_SteamID) continue;
+                    browserLobbyIds.Add(id); SteamMatchmaking.RequestLobbyData(new CSteamID(id));
+                }
+                RebuildPublicRooms();
+                status = publicRooms.Count == 0 ? "没有发现公开大厅" : "已找到 " + publicRooms.Count + " 个公开大厅";
+            });
+        });
+        lobbyListCall = result; result.Set(SteamMatchmaking.RequestLobbyList());
+    }
+
+    private void RebuildPublicRooms() {
+        var rooms = new List<SteamRoomSummary>();
+        foreach (var id in browserLobbyIds) {
+            var room = new CSteamID(id);
+            if (SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyMarker) != SteamRoomRules.Marker ||
+                SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyProtocol) != SteamRoomRules.Protocol ||
+                SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyVersion) != Hkmp.Version.String ||
+                SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyReady) != "1") continue;
+            var limit = Math.Max(1, SteamMatchmaking.GetLobbyMemberLimit(room));
+            var members = SteamMatchmaking.GetNumLobbyMembers(room);
+            if (members >= limit) continue;
+            var host = SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyHostName);
+            var name = SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyRoomName);
+            if (string.IsNullOrEmpty(host)) host = "Steam 房主";
+            if (string.IsNullOrEmpty(name)) name = host + " 的房间";
+            rooms.Add(new SteamRoomSummary { Lobby = id, Name = name, HostName = host, MemberCount = members, MemberLimit = limit,
+                HasPassword = SteamMatchmaking.GetLobbyData(room, SteamRoomRules.KeyHasPassword) == "1" });
+        }
+        publicRooms.Clear(); publicRooms.AddRange(rooms.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase));
+    }
+
     private void JoinPending() {
-        roomPassword = SteamBridgeProtocol.TrimPassword(roomPasswordInput?.text);
+        if (passwordPromptPending || pendingLobby == 0) return;
+        if (pendingRoomHasPassword && roomPassword.Length == 0) {
+            passwordPromptPending = true;
+            roomCanvas?.ShowJoinPassword(pendingRoomSummary);
+            return;
+        }
         if (!Begin()) return;
         var id = pendingLobby; pendingLobby = 0; pendingConfirmation = false;
+        pendingRoomHasPassword = false; pendingRoomSummary = null;
         hosting = false; joiningLobby = id; phase = Phase.JoiningLobby; deadline = Now + 30;
         status = "正在加入 Steam 好友房间…";
         var attempt = epoch.Begin();
@@ -269,7 +396,9 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
                 }
                 joiningLobby = 0;
                 if (!success) { Fail("Steam 加入失败：" + (EChatRoomEnterResponse)entered.m_EChatRoomEnterResponse); return; }
-                lobby = enteredLobby; ConnectHost();
+                lobby = enteredLobby;
+                lobbyMembershipGraceUntil = Now + LobbyMembershipGraceSeconds;
+                ConnectHost();
             });
         });
         calls.Add(result); result.Set(SteamMatchmaking.JoinLobby(new CSteamID(id)));
@@ -285,7 +414,10 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
     private void ConnectHost() {
         if (hosting || phase != Phase.JoiningLobby || lobby.m_SteamID == 0) return;
         if (string.IsNullOrEmpty(Data(SteamRoomRules.KeyMarker))) { SteamMatchmaking.RequestLobbyData(lobby); return; }
-        if (!ReadMetadata(out session, out originalHost) || originalHost == local || !IsMember(originalHost.m_SteamID)) {
+        // The owner is part of the lobby by definition. Its member list may
+        // still be one callback behind on the joining client, so do not reject
+        // a valid owner solely because GetLobbyMemberByIndex has not refreshed.
+        if (!ReadMetadata(out session, out originalHost) || originalHost == local) {
             Fail("房间版本不兼容、尚未就绪或原房主已离开"); return;
         }
         var identity = new SteamNetworkingIdentity(); identity.SetSteamID64(originalHost.m_SteamID);
@@ -308,34 +440,72 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
 
     private void ValidateMembership() {
         if (lobby.m_SteamID == 0 || phase == Phase.JoiningLobby) return;
-        if (!IsMember(local.m_SteamID) || !IsMember(originalHost.m_SteamID) ||
+        var localMember = IsMember(local.m_SteamID);
+        var hostMember = IsMember(originalHost.m_SteamID);
+        if ((!localMember || !hostMember) && Now < lobbyMembershipGraceUntil) return;
+        if (!localMember || !hostMember ||
             !ReadMetadata(out var currentSession, out var owner) || owner != originalHost || currentSession != session) {
             Fail("原房间已结束，请重新获取房主邀请"); return;
         }
-        foreach (var peer in peers.Values.ToArray())
-            if (!IsMember(peer.Remote)) peer.Close(SteamBridgeProtocol.CloseReasonBase, "Lobby membership ended");
+        foreach (var peer in peers.ToArray())
+            if (!IsMember(peer.Value.Remote)) peer.Value.Close(SteamBridgeProtocol.CloseReasonBase, "Lobby membership ended");
+    }
+
+    private void AdmitPendingPeers() {
+        if (pendingPeers.Count == 0) return;
+        foreach (var pair in pendingPeers.ToArray()) {
+            var handle = pair.Key;
+            var pending = pair.Value;
+            if (pending.Link.State == SteamBridgeLinkState.Closed) {
+                pendingPeers.Remove(handle);
+                continue;
+            }
+
+            var member = IsMember(pending.Link.Remote);
+            if (!member && Now < pending.Deadline) continue;
+            pendingPeers.Remove(handle);
+
+            if (!hosting || phase != Phase.Playing || hostBridge == null || !member ||
+                peers.Values.Any(p => p.Remote == pending.Link.Remote && p.State != SteamBridgeLinkState.Closed)) {
+                pending.Link.Close(1000, member ? "Room unavailable" : "Lobby membership not confirmed");
+                continue;
+            }
+            if (SteamNetworkingSockets.AcceptConnection(pending.Link.Handle) != EResult.k_EResultOK) {
+                pending.Link.Close(1000, "Accept failed");
+                continue;
+            }
+            if (!hostBridge.TryAdd(pending.Link)) {
+                pending.Link.Close(1000, "Room full");
+                continue;
+            }
+            peers[handle] = pending.Link;
+        }
     }
 
     private void ConnectionChanged(SteamNetConnectionStatusChangedCallback_t change) {
         var connection = change.m_hConn; var info = change.m_info;
+        if (pendingPeers.ContainsKey(connection.m_HSteamNetConnection)) {
+            AdmitPendingPeers();
+            if (pendingPeers.ContainsKey(connection.m_HSteamNetConnection)) return;
+        }
         if (info.m_eState == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connecting &&
             listener.m_HSteamListenSocket != 0 && info.m_hListenSocket == listener) {
             var id = info.m_identityRemote.GetSteamID64();
-            if (!hosting || phase != Phase.Playing || !IsMember(id) || id == local.m_SteamID ||
+            if (!hosting || phase != Phase.Playing || id == 0 || id == local.m_SteamID ||
                 hostBridge == null || peers.Values.Any(p => p.Remote == id && p.State != SteamBridgeLinkState.Closed) ||
-                peers.Count >= SteamRoomRules.MaxMembers - 1) {
+                pendingPeers.Values.Any(p => p.Link.Remote == id && p.Link.State != SteamBridgeLinkState.Closed) ||
+                peers.Count + pendingPeers.Count >= SteamRoomRules.MaxMembers - 1) {
                 SteamNetworkingSockets.CloseConnection(connection, 1000, "Room unavailable", false); return;
             }
-            if (SteamNetworkingSockets.AcceptConnection(connection) != EResult.k_EResultOK) {
-                SteamNetworkingSockets.CloseConnection(connection, 1000, "Accept failed", false); return;
-            }
-            var link = new SteamNativeLink(connection, id);
-            if (!hostBridge.TryAdd(link)) { link.Close(1000, "Room full"); return; }
-            peers[connection.m_HSteamNetConnection] = link;
+            pendingPeers[connection.m_HSteamNetConnection] = new PendingSteamPeer {
+                Link = new SteamNativeLink(connection, id),
+                Deadline = Now + LobbyMembershipGraceSeconds
+            };
+            AdmitPendingPeers();
         }
         if (!peers.TryGetValue(connection.m_HSteamNetConnection, out var known)) return;
         if (info.m_eState == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connected &&
-            (!IsMember(known.Remote) || info.m_identityRemote.GetSteamID64() != known.Remote))
+            info.m_identityRemote.GetSteamID64() != known.Remote)
             known.Close(1000, "Room identity changed");
         else if (info.m_eState == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connected &&
             TryGetConnectionPing(connection, out var ping))
@@ -388,6 +558,8 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             listener = default;
             if (lease != null) Cleanup(() => gateway?.Release(lease));
             lease = null;
+            foreach (var pending in pendingPeers.Values) Cleanup(() => pending.Link.Close(1000, "Room ended"));
+            pendingPeers.Clear();
             if (worker != null) {
                 if (worker.Stop()) worker = null;
                 else lastError = "Steam 桥接线程仍在结束，请稍候";
@@ -398,8 +570,11 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
                 if (lobby.m_SteamID != 0) Cleanup(() => SteamMatchmaking.LeaveLobby(lobby));
             }
             peers.Clear(); lobby = default; originalHost = default; session = Guid.Empty;
-            roomPassword = "";
-            if (roomPasswordInput != null) roomPasswordInput.text = "";
+            lobbyMembershipGraceUntil = 0;
+            pendingLobby = 0; pendingConfirmation = false; passwordPromptPending = false;
+            pendingRoomHasPassword = false; pendingRoomSummary = null;
+            roomPassword = ""; roomName = "";
+            roomCanvas?.HideJoinPassword(); roomCanvas?.ClearPassword();
             hosting = false; phase = Phase.Idle; status = message;
         } finally { cleaning = false; }
     }
@@ -432,6 +607,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         if (quitting) return; quitting = true;
         try { Leave("已关闭"); } catch (Exception e) { Hkmp.Logging.Logger.Warn("Steam shutdown: " + e.Message); }
         foreach (var callback in callbacks) callback.Dispose(); callbacks.Clear();
+        if (lobbyListCall != null) lobbyListCall.Dispose(); lobbyListCall = null;
         foreach (var call in calls.Concat(completedCalls)) call.Dispose(); calls.Clear(); completedCalls.Clear();
     }
 }

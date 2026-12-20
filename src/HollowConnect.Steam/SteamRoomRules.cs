@@ -9,7 +9,8 @@ namespace HollowConnect.Steam;
 internal static class SteamRoomRules {
     internal const string Marker = "HollowConnect", Protocol = "hc-steam-1";
     internal const string KeyMarker = "hc_game", KeyProtocol = "hc_transport", KeyHost = "hc_host",
-        KeySession = "hc_session", KeyReady = "hc_ready", KeyVersion = "hc_version";
+        KeySession = "hc_session", KeyReady = "hc_ready", KeyVersion = "hc_version",
+        KeyRoomName = "hc_room_name", KeyHostName = "hc_host_name", KeyHasPassword = "hc_has_password";
     internal const int AppId = 367520, VirtualPort = 27361, MaxMembers = 16, MaxPlayerNameLength = 20;
 
     internal static string NormalizePlayerName(string personaName, ulong steamId) {
@@ -35,6 +36,17 @@ internal static class SteamRoomRules {
         id = 0;
         return text != null && text.Length > 0 && text.Length <= 20 &&
             ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id != 0;
+    }
+
+    internal static string TrimRoomName(string value) {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        var clean = new StringBuilder();
+        foreach (var c in value.Trim()) {
+            if (char.IsControl(c)) continue;
+            clean.Append(c);
+            if (clean.Length >= 32) break;
+        }
+        return clean.ToString();
     }
 
     internal static string BridgeSecret(Guid session, string password) {
