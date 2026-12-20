@@ -29,8 +29,12 @@ $taskRequiredCases=if($task034){
 }elseif($taskRc1){if($GameVersion -eq 'Unity6'){@('connection-menu','steam-native','mawlek-late')}else{@()}}
 elseif($CandidateVersion){@('green-host','garden05','garden10','shade-soul')}
 else{@('menus','blackwave-host','blackwave-guest','defender')}
-$taskRequiredFullMatrix=$taskRc2 -or $task034
-$taskValidationScope=if($task034){'Core and installer checks, 12 room cases and 5 directed runtime checks per profile; see known issues for any authorized exception. Native Steam uses one account only.'}elseif($taskFinal){'Core, installer and scoped dual-client checks. See the release validation record for each profile.'}elseif($taskRc2){'353 core checks, the 12-case room matrix, three teammate-warp checks and two boss-wake checks per profile'}elseif($taskRc1){'17 directly related core checks; three scoped Unity6 dual-client cases. Legacy is build/core-only because no Legacy isolated game copies are present.'}elseif($CandidateVersion){'related core and four native encounter rooms per profile'}else{'related core, installer, menus and two native blackwave routes per profile'}
+$taskRequiredFullMatrix=$taskRc2 -or ($task034 -and $GameVersion -eq 'Unity6')
+$taskProfileRetestOmitted=$task034 -and $GameVersion -eq 'Legacy'
+$taskOverallFullMatrix=if($task034){$false}else{$taskRequiredFullMatrix}
+$taskOverallRetestOmitted=[bool]$task034
+if($taskProfileRetestOmitted){$taskRequiredCases=@('connection-menu','steam-native','shade-soul')}
+$taskValidationScope=if($task034){'Core and installer checks; five directed runtime checks per profile. Unity6 room matrix has one authorized exception; Legacy matrix omitted by user request. Native Steam uses one account only.'}elseif($taskFinal){'Core, installer and scoped dual-client checks. See the release validation record for each profile.'}elseif($taskRc2){'353 core checks, the 12-case room matrix, three teammate-warp checks and two boss-wake checks per profile'}elseif($taskRc1){'17 directly related core checks; three scoped Unity6 dual-client cases. Legacy is build/core-only because no Legacy isolated game copies are present.'}elseif($CandidateVersion){'related core and four native encounter rooms per profile'}else{'related core, installer, menus and two native blackwave routes per profile'}
 if(!$SteamModule -or !$UserRequestedRelease){throw "$version delivery requires the requested release mode and tested Steam module."}
 $taskName="HollowConnect-$version"+$(if($GameVersion -eq 'Unity6'){'-unity6'})
 $package=Join-Path $root "dist/$taskName"
@@ -45,11 +49,13 @@ if($task034 -and $GameVersion -eq 'Unity6'){
     if($taskWaived.Count -gt 1){throw 'Only one specific Unity6 release exception is authorized'}
 }
 $taskRuns=@($taskProfile.runs)+$taskWaived
+if($task034 -and ($taskProfile.fullMatrixRerun -ne $taskRequiredFullMatrix -or $taskProfile.retestOmitted -ne $taskProfileRetestOmitted)){throw 'Wrong per-profile validation scope'}
+if($taskProfileRetestOmitted -and $taskAuth.scopeChangeRequest -cne 'unity过直接发布吧,别墨迹了'){throw 'Missing explicit Legacy matrix omission request'}
 if($taskEvidence.version -ne $version -or $taskEvidence.core.passed -ne $taskRequiredCore -or $taskEvidence.core.failed -ne 0 -or
     @($taskProfile).Count -ne 1 -or $taskRuns.Count -ne $taskRequiredCases.Count -or
-    $taskEvidence.fullMatrixRerun -ne $taskRequiredFullMatrix -or $taskEvidence.retestOmitted -ne $false -or
+    $taskEvidence.fullMatrixRerun -ne $taskOverallFullMatrix -or $taskEvidence.retestOmitted -ne $taskOverallRetestOmitted -or
     $taskAuth.version -ne $version -or $taskAuth.releaseChannel -ne $taskChannel -or !$taskAuth.userRequest -or
-    $taskAuth.fullMatrixRerun -ne $taskRequiredFullMatrix -or $taskAuth.retestOmitted -ne $false){throw 'Incomplete scoped release evidence'}
+    $taskAuth.fullMatrixRerun -ne $taskOverallFullMatrix -or $taskAuth.retestOmitted -ne $taskOverallRetestOmitted){throw 'Incomplete scoped release evidence'}
 if($taskRc2 -or $taskRc1 -or $taskFinal){
     $taskBlockerPath="docs/evidence/runtime-blockers-$version.json"
     if($taskAuth.action -ne 'publish-github-release' -or !$taskAuth.blockerLedgerSha256 -or
@@ -185,7 +191,7 @@ if(!$VerifyOnly){
     Update-HollowPackageMarkdownLinks -Root $root -Package $package
     $manifest=[ordered]@{
         version=$version;displayVersion="$version ($GameVersion)";gameProfile=$GameVersion;releaseChannel=$taskChannel;userRequestedRelease=$true;
-        validationScope=$taskValidationScope;fullMatrixRerun=$taskRequiredFullMatrix;retestOmitted=$false;
+        validationScope=$taskValidationScope;fullMatrixRerun=$taskRequiredFullMatrix;retestOmitted=$taskProfileRetestOmitted;
         gameVersion=$taskProfile.gameVersion;optionalModules=@('Steam');
         vanillaAssemblySha256=$taskProfile.vanillaAssemblySha256;apiAssemblySha256=$taskProfile.apiAssemblySha256;
         apiArchive=$taskApiName;apiZipSha256=(Get-FileHash "$package/dependencies/$taskApiName").Hash;
@@ -201,7 +207,7 @@ if(!$VerifyOnly){
 }
 $manifest=Get-Content "$package/manifest.json" -Raw | ConvertFrom-Json
 if($manifest.version -ne $version -or $manifest.gameProfile -ne $GameVersion -or $manifest.releaseChannel -ne $taskChannel -or
-    $manifest.fullMatrixRerun -ne $taskRequiredFullMatrix -or $manifest.retestOmitted -ne $false -or $manifest.runtimeValidationSha256 -ne (Get-FileHash "$root/$taskEvidencePath").Hash -or
+    $manifest.fullMatrixRerun -ne $taskRequiredFullMatrix -or $manifest.retestOmitted -ne $taskProfileRetestOmitted -or $manifest.runtimeValidationSha256 -ne (Get-FileHash "$root/$taskEvidencePath").Hash -or
     $manifest.releaseAuthorizationSha256 -ne (Get-FileHash "$root/$taskAuthPath").Hash){throw 'Wrong package identity/evidence'}
 if(@(Compare-Object $taskFiles @($manifest.files.name)).Count -or @(Compare-Object $taskFiles @(Get-ChildItem "$package/payload/HKMP" -File | ForEach-Object Name)).Count){throw 'Wrong payload selection'}
 foreach($taskFile in $manifest.files){if((Get-FileHash "$package/payload/HKMP/$($taskFile.name)").Hash -ne $taskFile.sha256 -or (Get-FileHash (Get-CurrentBinary $taskFile.name)).Hash -ne $taskFile.sha256){throw 'Stale production payload'}}
