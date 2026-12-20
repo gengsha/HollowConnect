@@ -50,6 +50,10 @@ internal sealed class EncounterSummonComponent : EntityComponent {
     private void Tick() {
         var sceneController = battle?.UsesSceneController == true;
         if (CoopContext.Resetting || (!sceneController && GameObject.Host == null)) return;
+        if (IsControlled && !requested && !accepted && battle?.CanRecoverShadeSoulRequest() == true) {
+            Hkmp.Logging.Logger.Info($"Shade Soul: recovering missed peer battle request (visit {CoopContext.LocalVisit})");
+            RequestNativeWave();
+        }
         if (requested && !accepted && Time.unscaledTime >= nextRequest) {
             nextRequest = Time.unscaledTime + .5f; Send(EncounterSummonState.Request);
         }

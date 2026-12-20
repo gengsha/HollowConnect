@@ -44,7 +44,8 @@ public sealed class MenuLayoutProbe : MonoBehaviour {
             UIManager.instance.mainMenuScreen.alpha <= .01f && UIManager.instance.gameTitle.color.a <= .01f,
             "native Options transition hides main menu and title");
         var priorLock = CoopContext.RoomSettingsLocked;
-        var menu = CoopMod.Instance.GetMenuScreen(null, null);
+        var openedUrls = new System.Collections.Generic.List<string>();
+        var menu = CoopMod.Instance.BuildModSettingsMenu(null, openedUrls.Add);
         var panel = menu.GetComponent<CoopMenuHelpPanel>();
         var scroll = menu.GetComponentInChildren<ScrollRect>(true);
         UIManager.instance.UIGoToDynamicMenu(menu);
@@ -106,7 +107,23 @@ public sealed class MenuLayoutProbe : MonoBehaviour {
                 Check(panel.Help.text == option.transform.Find("Description").GetComponent<Text>().text,
                     "rapid selection caption " + i);
             }
-            EventSystem.current.SetSelectedGameObject(menu.GetComponentInChildren<MenuButton>().gameObject);
+            var link = menu.GetComponentsInChildren<MenuButton>(true).Single(b => b.name == CoopMod.ProjectLinkName);
+            var linkRect = (RectTransform)link.transform;
+            Check(link.transform.parent == scroll.content && linkRect.anchoredPosition.y < bonusRect.anchoredPosition.y &&
+                !Overlaps(linkRect, bonusRect) && options.Last().navigation.selectOnDown == link,
+                "GitHub is a reachable, separate row below the last setting");
+            var back = menu.GetComponentsInChildren<MenuButton>(true).Single(b => b.name == "BackButton");
+            EventSystem.current.SetSelectedGameObject(link.gameObject);
+            panel.Refresh(); Check(panel.Help.text == "", "GitHub action clears the option caption");
+            var events = EventSystem.current;
+            ExecuteEvents.Execute(link.gameObject, new BaseEventData(events), ExecuteEvents.submitHandler);
+            Check(openedUrls.SequenceEqual(new[] { "https://github.com/gengsha/HollowConnect" }) &&
+                UIManager.instance.currentDynamicMenu == menu && !link.proceed,
+                "GitHub submit opens the repository root and keeps the configuration screen");
+            ExecuteEvents.Execute(link.gameObject, new PointerEventData(events) { button = PointerEventData.InputButton.Left },
+                ExecuteEvents.pointerClickHandler);
+            Check(openedUrls.Count == 2 && openedUrls[0] == openedUrls[1], "GitHub mouse click opens the same repository");
+            EventSystem.current.SetSelectedGameObject(back.gameObject);
             panel.Refresh(); Check(panel.Help.text == "", "back button clears option caption");
             var parameterRow = options.Single(o => o.name == BossHealthParameterRow.OptionName);
             scroll.verticalNormalizedPosition = .5f;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using GlobalEnums;
 using Hkmp.Api.Client;
 using Hkmp.Game.Settings;
@@ -128,6 +129,8 @@ internal partial class UiManager : IUiManager {
     /// </summary>
     private MenuScreen _externalMenu;
     private Action _openExternalMenu;
+    private Action<bool> _externalMenuOverlayVisibilityChanged;
+    private Action _externalMainMenuReturnHandler;
     private bool _returnToExternalMenu, _connectionMenuBusy;
 
     /// <summary>
@@ -243,6 +246,7 @@ internal partial class UiManager : IUiManager {
         On.UIManager.UIGoToMainMenu += (orig, self) => {
             orig(self);
 
+            RepairTitlePointerTargets();
             TryAddMultiplayerScreen();
         };
         
@@ -276,6 +280,7 @@ internal partial class UiManager : IUiManager {
         };
 
         On.UIManager.ReturnToMainMenu += (orig, self) => {
+            NotifyExternalMainMenuReturn();
             RequestClientDisconnectEvent?.Invoke();
             RequestServerStopHostEvent?.Invoke();
             
@@ -303,6 +308,10 @@ internal partial class UiManager : IUiManager {
         if (UM != null && UM.mainMenuButtons != null) TryAddMultiplayerScreen();
     }
     internal void SetExternalMenu(MenuScreen menu) => _externalMenu = menu;
+    internal void SetExternalMenuOverlayVisibilityHandler(Action<bool> handler) =>
+        _externalMenuOverlayVisibilityChanged = handler;
+    internal void SetExternalMainMenuReturnHandler(Action handler) => _externalMainMenuReturnHandler = handler;
+    internal void NotifyExternalMainMenuReturn() => _externalMainMenuReturnHandler?.Invoke();
     internal void OpenExternalSaveSlotSelection(Action<bool> callback) {
         _returnToExternalMenu = true;
         OpenSaveSlotSelection(callback);
@@ -392,6 +401,7 @@ internal partial class UiManager : IUiManager {
     /// case no callback is executed.</param>
     /// <param name="confirmJoin">Require confirmation before opening any selected join save.</param>
     public void OpenSaveSlotSelection(Action<bool> callback = null, bool confirmJoin = false) {
+        if (_returnToExternalMenu && confirmJoin) _externalMenuOverlayVisibilityChanged?.Invoke(false);
         CloseSaveSlotSelection();
         _confirmJoinSave = confirmJoin;
         _saveSlotSelectedAction = callback;
@@ -418,6 +428,42 @@ internal partial class UiManager : IUiManager {
     /// </summary>
     private void OnContinueGame(On.GameManager.orig_ContinueGame orig, GameManager self) {
         EnterSelectedSave(() => orig(self));
+    }
+
+    private static void RepairTitlePointerTargets() {
+        // The title UI and mod canvases can persist across a native unload.
+        // A destroyed Graphic left in any of their hit lists aborts the whole
+        // EventSystem mouse pass, even when clicking an unrelated title button.
+#if HOLLOW_UNITY6
+        var raycasters = Object.FindObjectsByType<GraphicRaycaster>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+#else
+        var raycasters = Object.FindObjectsOfType<GraphicRaycaster>(true);
+#endif
+        var removed = 0;
+        foreach (var raycaster in raycasters) {
+            var canvas = raycaster.GetComponent<Canvas>();
+            if (canvas == null) continue;
+            removed += RemoveDestroyedGraphics(GraphicRegistry.GetRaycastableGraphicsForCanvas(canvas));
+            RemoveDestroyedGraphics(GraphicRegistry.GetGraphicsForCanvas(canvas));
+        }
+        if (removed == 0) return;
+
+        // An interrupted UGUI hit test can also leave its shared scratch list
+        // populated. Clear it once at the menu boundary, not on every click.
+        var sortedGraphics = typeof(GraphicRaycaster).GetField("s_SortedGraphics", BindingFlags.Static | BindingFlags.NonPublic);
+        if (sortedGraphics?.GetValue(null) is List<Graphic> hits) hits.Clear();
+        Logger.Info($"Removed {removed} destroyed pointer targets on return to the title menu");
+    }
+
+    private static int RemoveDestroyedGraphics(IList<Graphic> graphics) {
+        var removed = 0;
+        if (graphics.IsReadOnly) return removed;
+        for (var i = graphics.Count - 1; i >= 0; i--) {
+            if (graphics[i] != null) continue; // Unity null comparison includes destroyed objects.
+            graphics.RemoveAt(i);
+            removed++;
+        }
+        return removed;
     }
 
     private void TryAddMultiplayerScreen() {
@@ -499,6 +545,8 @@ internal partial class UiManager : IUiManager {
             UM.menuState = MainMenuState.DYNAMIC_MENU;
             IH.StartUIInput();
             menu.HighlightDefault();
+            if (_returnToExternalMenu && ReferenceEquals(menu, _externalMenu))
+                _externalMenuOverlayVisibilityChanged?.Invoke(true);
         } finally { _connectionMenuBusy = false; }
     }
 

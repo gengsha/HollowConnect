@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using HollowConnect.Steam;
 using HollowConnect.Steam.Bridge;
 using Hkmp.Networking.Client;
+using Hkmp.Networking.Packet;
+using Hkmp.Networking.Packet.Data;
 using Hkmp.Networking.Server;
 
 internal static class SteamBridgeTests {
@@ -34,6 +36,26 @@ internal static class SteamBridgeTests {
         test("Steam persona player names preserve Unicode and fall back safely", () => {
             Check(SteamRoomRules.NormalizePlayerName("  测试玩家🚀  ", 123) == "测试玩家🚀", "Steam persona preserved");
             Check(SteamRoomRules.NormalizePlayerName("", 123) == "Steam000123", "empty persona fallback");
+        });
+        test("Steam login names remove unsupported persona characters", () => {
+            Check(SteamRoomRules.ToHkmpUsername("Apollo.", 123) == "Apollo", "period removed from the reported failing name");
+            Check(SteamRoomRules.ToHkmpUsername("  测试・そよ_42🚀\n!", 123) == "测试そよ42", "only letters and digits kept");
+            Check(SteamRoomRules.ToHkmpUsername(new string('.', 25) + "Apollo", 123) == "Apollo", "filtering precedes truncation");
+            Check(SteamRoomRules.ToHkmpUsername(" ._🚀\t", 123) == "Steam000123", "symbol-only persona fallback");
+            Check(SteamRoomRules.ToHkmpUsername(null, 123) == "Steam000123", "missing persona fallback");
+        });
+        test("Steam login names fit the HKMP ClientInfo UTF-8 limit", () => {
+            void RoundTrip(string persona, string expected) {
+                var username = SteamRoomRules.ToHkmpUsername(persona, 123);
+                var packet = new Packet();
+                new ClientInfo { Username = username, AuthKey = "fixture" }.WriteData(packet);
+                var decoded = new ClientInfo();
+                decoded.ReadData(new Packet(packet.ToArray()));
+                Check(decoded.Username == expected && decoded.AuthKey == "fixture", "ClientInfo name round-tripped: " + username);
+            }
+            RoundTrip("abcdefghijklmnopqrstu", "abcdefghijklmnopqrst");
+            RoundTrip("長崎中文测试é中", "長崎中文测试é");
+            RoundTrip("長崎中文测试中", "長崎中文测试");
         });
         test("Steam room password is bound to its private lobby session", () => {
             var session = Guid.Parse("5ccf6e82-cc51-4c77-8db1-2d47d24f2a2e");

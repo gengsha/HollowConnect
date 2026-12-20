@@ -114,9 +114,15 @@
 
 ## 打包与文件
 
+0.3.4 正式双版交付：`Package.ps1 -ReleaseVersion 0.3.4 -SteamModule -UserRequestedRelease`；用 `Verify-Release.ps1` 加相同参数核验。打包绑定最终生产哈希、安装器和两版分开记录的实机用例，不会自行推送到 GitHub。
+
 0.3.3 正式交付使用 `Package.ps1 -SteamModule -UserRequestedRelease`，核验使用 `Verify-Release.ps1 -SteamModule -UserRequestedRelease`，默认打包两版。0.3.3 使用冻结的生产二进制，校验 10 项核心、19 项安装器及 5 组双客户端记录。选择 `-ReleaseVersion 0.3.2` 可用原有验证要求核对历史交付。
 
-0.3.4-rc2 本地玩家测试包使用 `Package.ps1 -LocalCandidateVersion 0.3.4-rc2 -SteamModule`，默认产出 Legacy 与 Unity6 两套 Windows／源码 ZIP 和 SHA-256 文件。该通道只声明包体与依赖完整性，不代替发布候选所需的全量验证。Unity6 Steam 页面入口、转场、外部点击拦截和返回主菜单由隔离双端 `connection-menu` 实机检查；Legacy 构建和包校验通过，但没有 Legacy 隔离游戏副本。真实 Steam 双账号、邀请和跨机器网络仍待玩家实测。
+0.3.4-rc3 本地玩家测试包使用 `Package.ps1 -LocalCandidateVersion 0.3.4-rc3 -SteamModule`，默认产出 Legacy 与 Unity6 两套 Windows／源码 ZIP 和 SHA-256 文件；新增加入者选存档时收起 Steam 面板、取消后恢复的界面修复。本版按用户要求未运行游戏回归或发布验证；打包流程仍执行 ZIP 内容与依赖完整性检查。真实 Steam 双账号、邀请和跨机器网络仍待玩家实测。
+
+0.3.4-rc5 本地玩家测试包使用 `Package.ps1 -LocalCandidateVersion 0.3.4-rc5 -SteamModule`，默认分别生成 Legacy 与 Unity6 的 Windows 安装包、源码包和 SHA-256 文件。包含 Steam 登录昵称过滤和主菜单鼠标命中列表清理。升版前的 Unity6 指针专项不作为 rc5 包的实机验收。
+
+0.3.4-rc4 本地候选包使用 `Package.ps1 -LocalCandidateVersion 0.3.4-rc4 -SteamModule`，默认产出 Legacy 与 Unity6 两套 Windows／源码 ZIP 和 SHA-256 文件；Steam 面板传递 HKMP 的连接失败原因，并清理房主返回主菜单时的房间会话。本版按快速打包请求未运行游戏或真实 Steam 双账号回归；打包流程检查 ZIP 内容、依赖和校验和。
 
 0.3.1 正式交付使用 `Package.ps1 -SteamModule -UserRequestedRelease`，核验使用 `Verify-Release.ps1 -SteamModule -UserRequestedRelease`，默认两版。当前入口转到 `Package-Current.ps1`，校验本版 15 项核心、安装器，以及每版菜单、两种典雅钥匙门后灵魂战士入场、水道原生屏障四组最终生产哈希结果；不要求或声称重跑完整矩阵。打包不重建已冻结生产 DLL。历史候选版和受击修订仍走原记录。证据见 `docs/evidence/development-validation-0.3.1.json`。
 

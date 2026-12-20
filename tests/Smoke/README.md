@@ -10,6 +10,8 @@
 
 灵魂战士 Folly 专项使用 `Run-Two.ps1 -Mode soul-folly -NoBuild -RunName <新目录>`，设置 `HOLLOWCONNECT_FOLLY_SCENE=p5|Ruins1_31b`、`HOLLOWCONNECT_FOLLY_CASE=normal|late|handoff|cleanup|diagnostic`、`HOLLOWCONNECT_FOLLY_FIRST=host|guest`、`HOLLOWCONNECT_FOLLY_SHARED=0|1`。已验证的组合见[专项记录](https://github.com/gengsha/HollowConnect/blob/c1a6d16fb5cf14b1f8470bf8c8b18b8f74349a2b/docs/SOUL-WARRIOR-FOLLY-FIX-2026-10-23.md)。正式分支检查原生池配对、移动、主客机实际骨钉碰撞击杀；迟入等原生召唤后再入场，接管由权威原生离场触发。`cleanup` 对 Boss 注入致命健康伤害检查原生小怪清理，并等真实结算完成后退出；不等于完整人工 Boss 战斗。`diagnostic` 仅导出原生 FSM 和观察，不算功能验收。
 
+黑波房开战转发回归：Unity6 下构建一次 Smoke，用 `Run-Two.ps1 -Mode progress -GameVersion Unity6 -NoBuild -RunName <新目录>`，设置 `HOLLOWCONNECT_KEY_ESSENCE=shade-soul`、`HOLLOWCONNECT_SHADE_KEY_READY=1`，清除 `HOLLOWCONNECT_SHADE_ENTRY_ORDER`；`HOLLOWCONNECT_BLACKWAVE_FIRST=host`、`HOLLOWCONNECT_BLACKWAVE_TRIGGER=guest` 让非权威端踩原生触发器。设 `HOLLOWCONNECT_SHADE_MISS_WAKE=1` 时仅跳过该端对第一条原生 `BATTLE START` 的联机观察，不跳过原生广播。检查两端都看到灵魂战士活动及 Folly 召唤，日志应记录一次 `recovering missed peer battle request`。
+
 战吼控制专项使用 `Run-Two.ps1 -Mode boss-roar -NoBuild -RunName <新目录>`，设置 `HOLLOWCONNECT_ROAR_SCENE=GG_Grimm|GG_Collector_V`、`HOLLOWCONNECT_ROAR_FIRST=host|guest` 和 `HOLLOWCONNECT_ROAR_CASE=normal|delayed-start|missing-exit|late|handoff`。收藏家使用原生五门序列索引 26 的上下文，格林实际在敬礼时受到骨钉伤害；后两项针对收藏家。延迟开始用例隔离可靠动作迟到，并以原生 `No Roar` 标记模拟权威跳过锁定的结果，不等于自动执行原版卡菜单技巧。两端必须实际经历预期锁定、恢复控制、等待正常入场保护结束并接受原生伤害；副本还验证旧结束事件不会解除另一段原生战吼。仅 `diagnostic` 模式的 FINAL PASS 表示记录完成。详见 [战吼修复记录](https://github.com/gengsha/HollowConnect/blob/c1a6d16fb5cf14b1f8470bf8c8b18b8f74349a2b/docs/BOSS-ROAR-LOCK-FIX-2026-10-23.md)。
 
 叛徒领主救援耗尽专项：构建一次 Smoke，设置 `HOLLOWCONNECT_EXHAUSTED_BOSS_CHECK=exhaustion`、`HOLLOWCONNECT_EXHAUSTED_BOSS_AUTHORITY=host|guest`，分别运行 `Run-Two.ps1 -Mode rescue -NoBuild -RunName <新目录>`。固定 3 次救援、耗尽后观战开启，要求原生附加 Boss 场景和前置波次就绪；两轮分别覆盖观战者提前返回后最后一人倒地、观战者留场时全灭，并在实际坐椅后再次完成 3 次真实骨钉救援。内存角色补齐原生加载器要求的暗影冲刺，不强制 Boss FSM 或直接加载附加场景。角色位置、死亡和攻击由探针提供；结束后停止隔离进程、禁用 Smoke 并检查双端严格日志。见[修复记录](https://github.com/gengsha/HollowConnect/blob/c1a6d16fb5cf14b1f8470bf8c8b18b8f74349a2b/docs/EXHAUSTED-BOSS-RESCUE-2026-10-22.md)。
@@ -308,7 +310,7 @@ Steam 页面还检查隐藏的 IME 安全密码输入框。房主规则页的继
 `Run-Two.ps1 -RunName 'steam-native-20261102-a' -Mode steam-native -SteamModule -NoBuild` 检查游戏原生 Steam
 初始化、真实单账号大厅创建／退出、好友加入状态、本地原生 SocketPair 双向收发及资源清理。
 配合 `HOLLOWCONNECT_STEAM_NATIVE_MENU=1`，从原生 Steam 入口创建房间，检查取消选档返回、
-游戏内 F10 对应的菜单动作、邀请控件可用、返回暂停菜单及继续游戏；不会点击发送邀请。
+游戏内 F10 对应的菜单动作、邀请控件可用、返回暂停菜单及继续游戏，再从原生暂停菜单退出并检查大厅、连接状态和接听端口已清理；不会点击发送邀请。
 `-RunName 'steam-join-20261102-a' -Mode join -SteamModule` 配合 `HOLLOWCONNECT_EXTERNAL_GATEWAY_CHECK=1`
 检查原生存档菜单取消、连接所有权隔离、直连历史不变和原有加入／重连路径。
 两项都只使用现有隔离副本，ProbeMod 拦截存档写入；不会发送好友邀请。

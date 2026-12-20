@@ -19,6 +19,8 @@ internal sealed class ExternalConnectionGateway {
     private readonly PauseManager pauseManager;
     private object owner;
     private Action<bool> selection;
+    private Action mainMenuReturnHandler;
+    private string externalClientFailure;
     private int serverGeneration, clientGeneration;
     private bool ownsServer, ownsClient;
 
@@ -27,6 +29,8 @@ internal sealed class ExternalConnectionGateway {
         this.pauseManager = pauseManager;
         ui.ExternalConnectionReserved = () => owner != null;
         ui.SetExternalReservationCheck(() => owner != null);
+        ui.SetExternalMainMenuReturnHandler(HandleNativeMainMenuReturn);
+        client.ConnectFailedEvent += OnClientConnectFailed;
     }
 
     internal static bool AtTitle => global::GameManager.instance != null &&
@@ -40,14 +44,39 @@ internal sealed class ExternalConnectionGateway {
     internal bool ServerActive => server.IsStarted;
     internal bool IsConnecting => client.ConnectionStatus == ClientConnectionStatus.Connecting;
     internal bool IsConnected => client.IsConnected;
+    internal string ClientFailure => externalClientFailure;
     internal void AddMenuEntry(Action open) => ui.AddExternalMenuEntry(open);
     internal void SetMenu(MenuScreen menu) => ui.SetExternalMenu(menu);
+    internal void SetMenuOverlayVisibilityHandler(Action<bool> handler) => ui.SetExternalMenuOverlayVisibilityHandler(handler);
+    internal void SetMainMenuReturnHandler(Action handler) => mainMenuReturnHandler = handler;
     internal void ShowMenu(MenuScreen menu) => ui.ShowExternalMenu(menu);
     internal void ShowInGameMenu(MenuScreen menu) => pauseManager.OpenDynamicMenu(menu);
 
     internal bool Reserve(object candidate) {
         if (candidate == null || !IsIdle || !AtTitle) return false;
-        owner = candidate; return true;
+        owner = candidate; externalClientFailure = null; return true;
+    }
+
+    private void HandleNativeMainMenuReturn() {
+        if (owner == null) return;
+        // UiManager is about to disconnect the owned client and stop the server.
+        // Retire the ownership flags first so the Steam cleanup does not issue
+        // duplicate disconnect requests while closing its lobby and bridge.
+        ownsClient = ownsServer = false;
+        try { mainMenuReturnHandler?.Invoke(); }
+        catch (Exception e) { Hkmp.Logging.Logger.Warn("External main-menu cleanup: " + e.Message); }
+    }
+
+    private void OnClientConnectFailed(ConnectionFailedResult result) {
+        if (owner == null || !ownsClient || result == null) return;
+        externalClientFailure = result.Reason switch {
+            ConnectionFailedReason.InvalidAddons => "双方模组不兼容",
+            ConnectionFailedReason.SocketException or ConnectionFailedReason.IOException => "网络错误",
+            ConnectionFailedReason.TimedOut => "连接超时",
+            ConnectionFailedReason.Other when result is ConnectionFailedMessageResult message => message.Message,
+            _ => "未知原因"
+        };
+        Hkmp.Logging.Logger.Warn("External game connection failed: " + externalClientFailure);
     }
 
     private void RequireOwner(object candidate) {
@@ -72,6 +101,7 @@ internal sealed class ExternalConnectionGateway {
     internal void Connect(object candidate, int port, string username, bool hosting) {
         RequireOwner(candidate);
         if (ClientActive) throw new InvalidOperationException("Connection already in use");
+        externalClientFailure = null;
         var before = client.SessionVersion;
         try { ui.ConnectExternal(port, username, hosting); }
         finally { ownsClient = client.SessionVersion != before; clientGeneration = client.SessionVersion; }

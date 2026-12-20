@@ -1,0 +1,68 @@
+{
+  "version": "0.3.4",
+  "action": "publish-github-release",
+  "releaseChannel": "release",
+  "userRequest": "提交合并,打包0.3.4,github,release",
+  "fullMatrixRerun": false,
+  "retestOmitted": true,
+  "blockerLedgerSha256": "A64B9D9EA8E401CB43ADA9729552214922C4453D8FB31CECA3E61A838636D8E0",
+  "profiles": [
+    {
+      "profile": "Legacy",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "ACC57F01FD745855521378CCD924B9053434753EB8D8906BEFBEE4CC44310C0B"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "304644F64B38BC695C3525D9E3A828438E45ECD1F4C76F3D1F6EBE57289DD6AE"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "A06B2E964465BFA5642D9565C4213FEEA762AE927703A6D9518CC464E063D495"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "3E71917B55538A04CF09C3C18691C02E4B0A36776D6C5235A9B117F7990F8EE6"
+        }
+      ]
+    },
+    {
+      "profile": "Unity6",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "25BEA57B6C9D45E255CC8D5D4DD131DFE34E1979E6F395A3A9A4E14FB59DEBE1"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "E268D5319244B3360F81A68800770A19269F4E96B25D368B64AD239F716A8136"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "89B248E3F9B6E360F415A7695ED75332C070E1D79850502C5F9DDE42BFCDCA46"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "7919E5519A1665CEB8DCE5A6BCAB01D55C2EECB5B62B5A55C0219D36AEE00229"
+        }
+      ]
+    }
+  ],
+  "releaseException": {
+    "profile": "Unity6",
+    "case": "final-boss-late-013",
+    "run": "v034-unity6-k-final-boss-late-013",
+    "userRequest": "直接算过,继续"
+  },
+  "scopeChangeRequest": "unity过直接发布吧,别墨迹了"
+}

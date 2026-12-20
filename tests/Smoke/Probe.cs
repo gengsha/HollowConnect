@@ -64,6 +64,7 @@ public sealed class ProbeMod : Mod {
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SMOKE_MODE") == "connection-menu") { go.AddComponent<ConnectionMenuProbe>(); return; }
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SMOKE_MODE") == "steam-native") { go.AddComponent<SteamNativeProbe>(); return; }
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SMOKE_MODE") == "boss-reentry") { go.AddComponent<BossReentryProbe>(); return; }
+        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SMOKE_MODE") == "name-font") { go.AddComponent<NameFontProbe>(); return; }
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SMOKE_MODE") == "menu-layout") { go.AddComponent<MenuLayoutProbe>(); return; }
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SMOKE_MODE") == "damage-preview") { go.AddComponent<DamageRankingPreview>(); return; }
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SMOKE_MODE") == "progress") { go.AddComponent<ProgressProbe>(); return; }

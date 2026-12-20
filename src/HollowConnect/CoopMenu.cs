@@ -4,6 +4,7 @@ using System.Linq;
 using Hkmp;
 using Modding;
 using Modding.Menu;
+using Modding.Menu.Config;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -11,6 +12,8 @@ using UnityEngine.UI;
 namespace HollowConnect;
 
 public sealed partial class CoopMod {
+    internal const string ProjectLinkName = "HollowConnect GitHub";
+    private const string ProjectUrl = "https://github.com/gengsha/HollowConnect";
     internal const string RoomSettingLockHint = "联机中已锁定。请先断开联机；房主还需停止开房，再返回本模组配置修改。";
     internal const string TeammateStatusOptionName = "队友状态条（本机）";
     internal static bool TeammateStatusLocked => CoopRuntime.Current?.Connected == true ? CoopRuntime.Current.LinkedHealthRuleEnabled :
@@ -32,7 +35,10 @@ public sealed partial class CoopMod {
     });
 
     public MenuScreen GetMenuScreen(MenuScreen modListMenu, ModToggleDelegates? toggleDelegates) =>
-        BuildSettingsMenu(modListMenu, GetMenuData(null));
+        BuildModSettingsMenu(modListMenu, Application.OpenURL);
+
+    internal MenuScreen BuildModSettingsMenu(MenuScreen parent, Action<string> openUrl) =>
+        BuildSettingsMenu(parent, GetMenuData(null), openProjectUrl: () => openUrl(ProjectUrl));
 
     internal MenuScreen CreateHostRoomConfigurationMenu(MenuScreen parent, Action confirm) {
         var screen = BuildSettingsMenu(parent, GetMenuData(null), "房主开房配置");
@@ -50,8 +56,10 @@ public sealed partial class CoopMod {
         return screen;
     }
 
-    private MenuScreen BuildSettingsMenu(MenuScreen parent, List<IMenuMod.MenuEntry> entries, string title = "HollowConnect") {
-        var screen = MenuUtils.CreateMenuScreen(title, entries, parent);
+    private MenuScreen BuildSettingsMenu(MenuScreen parent, List<IMenuMod.MenuEntry> entries,
+        string title = "HollowConnect", Action openProjectUrl = null) {
+        var screen = openProjectUrl == null ? MenuUtils.CreateMenuScreen(title, entries, parent) :
+            CreateProjectSettingsScreen(title, parent, entries, openProjectUrl);
         Hkmp.Menu.MenuPointerNavigation.Attach(screen);
         foreach (var option in screen.GetComponentsInChildren<MenuOptionHorizontal>(true)) {
             var entry = entries.FirstOrDefault(e => e.Name == option.gameObject.name);
@@ -65,6 +73,27 @@ public sealed partial class CoopMod {
         return screen;
     }
 
+    private static MenuScreen CreateProjectSettingsScreen(string title, MenuScreen parent,
+        List<IMenuMod.MenuEntry> entries, Action openProjectUrl) {
+        // Keep the Modding API's vanilla settings layout; append an action,
+        // not a horizontal setting, to the same scrolling navigation chain.
+        const float rowHeight = 105f;
+        var builder = MenuUtils.CreateMenuBuilderWithBackButton(title, parent, out var back);
+        builder.AddContent(new NullContentLayout(), c => c.AddScrollPaneContent(new ScrollbarConfig {
+            CancelAction = _ => UIManager.instance.UIGoToDynamicMenu(parent),
+            Navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = back, selectOnDown = back },
+            Position = new AnchoredPosition(new Vector2(0, 1), new Vector2(1, 1), new Vector2(-310, 0))
+        }, new RelLength((entries.Count + 1) * rowHeight), RegularGridLayout.CreateVerticalLayout(rowHeight), rows => {
+            MenuUtils.AddModMenuContent(entries, rows, parent);
+            rows.AddMenuButton(ProjectLinkName, new MenuButtonConfig {
+                Label = "GitHub · HollowConnect",
+                SubmitAction = _ => openProjectUrl(),
+                CancelAction = _ => UIManager.instance.UIGoToDynamicMenu(parent)
+            }, out _);
+        }));
+        return builder.Build();
+    }
+
     private static void GroupSharedHealth(MenuScreen screen) {
         var options = screen.GetComponentsInChildren<MenuOptionHorizontal>(true);
         var mode = (RectTransform)options.Single(o => o.name == SharedHealthOptionName).transform;
@@ -74,6 +103,8 @@ public sealed partial class CoopMod {
         scroll.content.sizeDelta += new Vector2(0, gap);
         mode.anchoredPosition -= new Vector2(0, gap);
         bonus.anchoredPosition -= new Vector2(0, gap);
+        if (scroll.content.Find(ProjectLinkName) is RectTransform link)
+            link.anchoredPosition -= new Vector2(0, gap);
         var line = new GameObject("Shared health divider", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         line.transform.SetParent(mode.parent, false);
         var rect = (RectTransform)line.transform;

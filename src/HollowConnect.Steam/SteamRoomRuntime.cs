@@ -36,15 +36,15 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
     private SteamBridgeClientCore clientBridge;
     private SteamBridgeWorker worker;
     private Guid session;
-    private bool ready, hosting, quitting, cleaning;
+    private bool ready, hosting, quitting, cleaning, returningToMainMenu;
     private ExternalConnectionGateway registeredGateway;
-    private string presence, username = "", status = "等待游戏的 Steam 服务", lastError = "";
+    private string presence, username = "", hkmpUsername = "", status = "等待游戏的 Steam 服务", lastError = "";
     private string roomPassword = "", roomName = "";
     private readonly List<SteamRoomSummary> publicRooms = new();
     private bool publicSearchFailed;
     private readonly HashSet<ulong> browserLobbyIds = new();
     private CallResult<LobbyMatchList_t> lobbyListCall;
-    private double nextCheck, deadline;
+    private double nextCheck, deadline, clientInactiveSince;
     private ulong joiningLobby, pendingLobby;
     private bool pendingConfirmation, passwordPromptPending, pendingRoomHasPassword;
     private SteamRoomSummary pendingRoomSummary;
@@ -75,6 +75,8 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             gateway = ExternalConnectionGateway.Current;
             if (gateway != null && !ReferenceEquals(gateway, registeredGateway)) {
                 gateway.AddMenuEntry(OpenRoomMenu);
+                gateway.SetMenuOverlayVisibilityHandler(SetRoomCanvasVisibilityFromNativeMenu);
+                gateway.SetMainMenuReturnHandler(EndSessionForMainMenu);
                 registeredGateway = gateway;
             }
             if (Now >= nextCheck) {
@@ -104,7 +106,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             if (phase == Phase.StartingHost && gateway.IsConnected) CreateLobby();
             if (phase == Phase.ConnectingBridge) {
                 if (clientBridge.State == SteamBridgeClientState.Ready) {
-                    gateway.Connect(lease, clientBridge.LocalPort, username, false);
+                    gateway.Connect(lease, clientBridge.LocalPort, hkmpUsername, false);
                     phase = Phase.ConnectingGame; deadline = Now + 45;
                     status = "Steam 已连接，正在加入游戏…";
                 } else if (clientBridge.State == SteamBridgeClientState.Failed || clientBridge.State == SteamBridgeClientState.Closed) {
@@ -114,7 +116,24 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             if (phase == Phase.ConnectingGame && gateway.IsConnected) {
                 phase = Phase.Playing; deadline = 0; status = "已连接 Steam 房间；请按游戏提示选择并确认存档";
             }
-            if ((phase == Phase.StartingHost || phase == Phase.CreatingLobby || phase == Phase.Playing || phase == Phase.ConnectingGame) &&
+            if ((phase == Phase.StartingHost || phase == Phase.ConnectingGame) && gateway != null) {
+                if (gateway.ClientActive) clientInactiveSince = 0;
+                else {
+                    if (!string.IsNullOrWhiteSpace(gateway.ClientFailure)) {
+                        Fail("游戏连接失败：" + gateway.ClientFailure); return;
+                    }
+                    if (clientInactiveSince == 0) clientInactiveSince = Now;
+                    if (Now - clientInactiveSince >= 1.0) { Fail("游戏连接已结束"); return; }
+                    return;
+                }
+            }
+            if (returningToMainMenu && !gateway.ClientActive) {
+                returningToMainMenu = false;
+                Visible = false;
+                lastError = "";
+                Leave("已返回主菜单"); return;
+            }
+            if ((phase == Phase.CreatingLobby || phase == Phase.Playing) &&
                 !gateway.ClientActive) { Fail("游戏连接已结束"); return; }
             if (!hosting && phase == Phase.Playing && clientBridge != null && clientBridge.State != SteamBridgeClientState.Ready) {
                 Fail("Steam 房主连接已结束"); return;
@@ -165,12 +184,20 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
     private void QueueJoin(ulong id, SteamRoomSummary summary) {
         var target = new CSteamID(id);
         if (!target.IsValid() || !target.IsLobby() || id == lobby.m_SteamID || id == joiningLobby) return;
+        if (summary != null && !string.IsNullOrEmpty(summary.RoomVersion) &&
+            !SteamRoomRules.CompatibleClientVersion(summary.RoomVersion)) {
+            lastError = "游戏版本不一致：房间 " + summary.RoomVersion + "；本机 " + SteamRoomRules.ClientVersion;
+            status = lastError;
+            RefreshRoomMenu();
+            return;
+        }
         EnsureRoomMenu();
         pendingLobby = id;
         pendingRoomSummary = summary ?? new SteamRoomSummary {
             Lobby = id,
             Name = SteamMatchmaking.GetLobbyData(target, SteamRoomRules.KeyRoomName),
             HostName = SteamMatchmaking.GetLobbyData(target, SteamRoomRules.KeyHostName),
+            RoomVersion = SteamMatchmaking.GetLobbyData(target, SteamRoomRules.KeyClientVersion),
             MemberCount = SteamMatchmaking.GetNumLobbyMembers(target),
             MemberLimit = Math.Max(1, SteamMatchmaking.GetLobbyMemberLimit(target)),
             HasPassword = SteamMatchmaking.GetLobbyData(target, SteamRoomRules.KeyHasPassword) == "1"
@@ -222,7 +249,9 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         // another. Steam lobby membership is per user: overlapping joins to
         // the same lobby could otherwise let an old result leave the new one.
         if (!ready || Busy || gateway == null || calls.Count != 0 || worker != null) return false;
-        username = SteamRoomRules.NormalizePlayerName(SteamFriends.GetPersonaName(), local.m_SteamID);
+        var personaName = SteamFriends.GetPersonaName();
+        username = SteamRoomRules.NormalizePlayerName(personaName, local.m_SteamID);
+        hkmpUsername = SteamRoomRules.ToHkmpUsername(personaName, local.m_SteamID);
         var candidate = new object();
         if (!gateway.Reserve(candidate)) { lastError = "请先结束当前连接并返回主菜单"; return false; }
         lease = candidate; lastError = ""; return true;
@@ -281,7 +310,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             if (port <= 0) { Fail("本机游戏服务器未启动"); return; }
             hostBridge = new SteamBridgeHostCore(new IPEndPoint(IPAddress.Loopback, port), SteamRoomRules.BridgeSecret(session, roomPassword));
             worker = new SteamBridgeWorker("HollowConnect Steam host", hostBridge); worker.Start();
-            gateway.Connect(lease, port, username, true);
+            gateway.Connect(lease, port, hkmpUsername, true);
             phase = Phase.StartingHost; deadline = Now + 45; status = "正在启动主持游戏…";
         }));
     }
@@ -422,6 +451,11 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         // a valid owner solely because GetLobbyMemberByIndex has not refreshed.
         if (!ReadMetadata(out session, out originalHost) || originalHost == local) {
             Fail("房间版本不兼容、尚未就绪或原房主已离开"); return;
+        }
+        var roomVersion = Data(SteamRoomRules.KeyClientVersion);
+        if (!SteamRoomRules.CompatibleClientVersion(roomVersion)) {
+            Fail("游戏版本不一致：房间 " + (string.IsNullOrEmpty(roomVersion) ? "未知" : roomVersion) +
+                "；本机 " + SteamRoomRules.ClientVersion); return;
         }
         var identity = new SteamNetworkingIdentity(); identity.SetSteamID64(originalHost.m_SteamID);
         SteamNetworkingSockets.InitAuthentication();
@@ -576,7 +610,8 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             lobbyMembershipGraceUntil = 0;
             pendingLobby = 0; pendingConfirmation = false; passwordPromptPending = false;
             pendingRoomHasPassword = false; pendingRoomSummary = null;
-            roomPassword = ""; roomName = "";
+            roomPassword = ""; roomName = ""; hkmpUsername = ""; returningToMainMenu = false;
+            clientInactiveSince = 0;
             roomCanvas?.HideJoinPassword(); roomCanvas?.ClearPassword();
             hosting = false; phase = Phase.Idle; status = message;
         } finally { cleaning = false; }
@@ -598,6 +633,10 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
     private static void Cleanup(Action action) {
         try { action(); } catch (Exception e) { Hkmp.Logging.Logger.Warn("Steam cleanup could not complete: " + e.Message); }
     }
+    private void EndSessionForMainMenu() {
+        if (lease != null) returningToMainMenu = true;
+    }
+
     private void Fail(string message) {
         lastError = message; Visible = true;
         Hkmp.Logging.Logger.Warn(message);

@@ -80,7 +80,9 @@ internal sealed class SteamRoomCanvasUi : IDisposable {
         if (root != null) return;
         root = new GameObject("HollowConnect Steam Browser", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         root.SetActive(false);
-        root.transform.SetParent(Hkmp.Ui.UiManager.UiGameObject.transform, false);
+        // CanvasScaler only scales root canvases. A nested override-sorting
+        // canvas can clip the room window and input shield on Legacy.
+        Object.DontDestroyOnLoad(root);
         Stretch((RectTransform)root.transform);
         var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -350,8 +352,10 @@ internal sealed class SteamRoomCanvasUi : IDisposable {
             row.Version.text = SingleLine(room.RoomVersion, "未知");
             row.Access.color = room.HasPassword ? TextColor : Muted;
             var full = room.MemberLimit > 0 && room.MemberCount >= room.MemberLimit;
-            row.Button.interactable = roomActionsAvailable && !full;
-            row.Action.text = full ? "已满" : !roomActionsAvailable ? "—" : returnToTitle ? "选定  ›" : "加入  ›";
+            var versionCompatible = SteamRoomRules.CompatibleClientVersion(room.RoomVersion);
+            row.Button.interactable = roomActionsAvailable && !full && versionCompatible;
+            row.Action.text = full ? "已满" : !versionCompatible ? "版本不符" :
+                !roomActionsAvailable ? "—" : returnToTitle ? "选定  ›" : "加入  ›";
             row.Action.color = row.Button.interactable ? TextColor : Disabled;
         }
     }

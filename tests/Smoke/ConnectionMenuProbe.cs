@@ -47,6 +47,13 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
         yield return Until(() => ExternalConnectionGateway.AtTitle && Native != null && Native.menuState == MainMenuState.MAIN_MENU && Native.mainMenuScreen.alpha > .99f && InputHandler.Instance.acceptingInput,
             "native title ready");
         yield return new WaitForSecondsRealtime(1);
+        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_TITLE_POINTER_CHECK") == "1") {
+            yield return CheckTitlePointerAfterSteamBack();
+            Log("FINAL PASS title pointer after Steam back");
+            File.WriteAllText(Path.Combine(root, role + ".done"), "pass");
+            Application.Quit();
+            yield break;
+        }
         var engine = Field<Hkmp.Game.GameManager>(ModHooks.GetMod("HKMP"), "_gameManager");
         ui = Field<UiManager>(engine.ClientManager, "_uiManager");
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_LOCALIZATION_CHECK") == "1") {
@@ -118,6 +125,56 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_LOCALIZATION_CHECK") == "1") yield return CheckHkmpLocalization();
         Log("FINAL PASS native connection menus"); File.WriteAllText(Path.Combine(root, role + ".done"), "pass"); GetComponent<RouteFrameRecorder>()?.Finish(); Application.Quit();
     }
+    private IEnumerator CheckTitlePointerAfterSteamBack() {
+        var steam = Object.FindObjectOfType<SteamRoomRuntime>();
+        Check(steam != null, "Steam runtime loaded");
+        Submit(TitleButton("StartSteamMultiplayerButton").gameObject);
+        var raycaster = UiManager.UiGameObject.GetComponent<GraphicRaycaster>();
+        var canvas = raycaster.GetComponent<Canvas>();
+        yield return Until(() => steam.Visible && InputHandler.Instance.acceptingInput, "native Steam browser is open");
+        var browser = Field<GameObject>(Field<SteamRoomCanvasUi>(steam, "roomCanvas"), "root");
+
+        // Model the stale Graphic in the player's RaycastAll stack without
+        // depending on what generated that stale entry during scene unload.
+        var retired = new GameObject("Retired pointer fixture", typeof(RectTransform));
+        retired.SetActive(false);
+        var stale = retired.AddComponent<Image>();
+        GraphicRegistry.RegisterGraphicForCanvas(canvas, stale);
+        raycaster.enabled = false; // Don't dispatch a mouse event before reaching the cleanup boundary.
+        Object.Destroy(retired);
+        yield return null;
+        bool IsRegistered(Graphic graphic) {
+            var entries = GraphicRegistry.GetRaycastableGraphicsForCanvas(canvas);
+            for (var i = 0; i < entries.Count; i++) if (ReferenceEquals(entries[i], graphic)) return true;
+            return false;
+        }
+        var healthy = new GameObject("Live pointer fixture", typeof(RectTransform));
+        healthy.transform.SetParent(canvas.transform, false);
+        var liveGraphic = healthy.AddComponent<Image>();
+        Check(stale == null && IsRegistered(stale) && IsRegistered(liveGraphic),
+            "fixture leaves a destroyed Graphic in the live Canvas registry");
+        SteamButton(browser, "Back").onClick.Invoke();
+        yield return Until(() => Native.menuState == MainMenuState.MAIN_MENU && InputHandler.Instance.acceptingInput && !steam.Visible,
+            "Steam Back returns to the interactive native title");
+
+        bool raycastWorked;
+        var hits = new List<RaycastResult>();
+        // Run the actual EventSystem pointer dispatch scan, not a keyboard submit.
+        var pointer = new PointerEventData(EventSystem.current) { position = new Vector2(Screen.width * .5f, Screen.height * .5f) };
+        raycaster.enabled = true;
+        try { EventSystem.current.RaycastAll(pointer, hits); raycastWorked = true; }
+        catch (Exception e) when (e is NullReferenceException || e is MissingReferenceException) {
+            Log(e.ToString()); raycastWorked = false;
+        } finally { raycaster.enabled = false; }
+        Check(raycastWorked && !IsRegistered(stale),
+            "return to title removes destroyed pointer entries so RaycastAll completes");
+        // A batch player can skip mesh rendering, so assert the live target's registration, not its render depth.
+        Check(IsRegistered(liveGraphic), "live graphics remain registered for pointer input");
+        healthy.SetActive(false);
+        Object.Destroy(healthy);
+        raycaster.enabled = true;
+    }
+
     private IEnumerator CheckSteamMenu() {
         var steam = Object.FindObjectOfType<SteamRoomRuntime>();
         Check(steam != null, "optional Steam runtime is available");
@@ -129,11 +186,35 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
         var browser = Field<GameObject>(Field<SteamRoomCanvasUi>(steam, "roomCanvas"), "root");
         Check(browser.activeInHierarchy && browser.GetComponent<Canvas>().renderMode == RenderMode.ScreenSpaceOverlay,
             "Steam browser is a visible canvas overlay");
+        ui.OpenSaveSlotSelection(confirmJoin: true);
+        yield return Until(() => Native.menuState == MainMenuState.SAVE_PROFILES && !steam.Visible &&
+            InputHandler.Instance.acceptingInput, "external guest save selection hides Steam overlay");
+        var saveBack = Field<EventTrigger>(ui, "_saveMenuBackTrigger");
+        Check(saveBack != null, "external guest save selection keeps native back action");
+        Submit(saveBack.gameObject);
+        yield return Until(() => At(shell) && steam.Visible,
+            "cancelling external guest save selection restores Steam overlay");
         yield return new WaitForEndOfFrame();
         CaptureOverlay("steam");
         Submit(SteamButton(browser, "Back").gameObject);
         yield return Until(() => !steam.Visible && Native.menuState == MainMenuState.MAIN_MENU && Native.mainMenuScreen.alpha > .99f && InputHandler.Instance.acceptingInput,
             "canvas back returns to the native title");
+        var heldLease = new object();
+        var gateway = ExternalConnectionGateway.Current;
+        Check(gateway.Reserve(heldLease), "main-menu return fixture reserves an external host lease");
+        var phaseField = typeof(SteamRoomRuntime).GetField("phase", BindingFlags.NonPublic | BindingFlags.Instance);
+        Set(steam, "lease", heldLease);
+        Set(steam, "phase", Enum.Parse(phaseField.FieldType, "Playing"));
+        Set(steam, "ready", true);
+        ui.NotifyExternalMainMenuReturn();
+        yield return Until(() => gateway.IsIdle && !steam.Visible && Field<object>(steam, "phase").ToString() == "Idle",
+            "returning from an external host closes its room without a connection error");
+        Check(Field<string>(steam, "lastError") == "", "expected host return does not report a connection failure");
+        Submit(TitleButton("StartSteamMultiplayerButton").gameObject);
+        yield return Until(() => At(shell) && steam.Visible, "Steam page can reopen after host returns to title");
+        Submit(SteamButton(browser, "Back").gameObject);
+        yield return Until(() => !steam.Visible && Native.menuState == MainMenuState.MAIN_MENU && InputHandler.Instance.acceptingInput,
+            "reopened Steam page can return to title");
         yield return CheckSteamRegisterFixture();
     }
 
@@ -155,7 +236,7 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
             var background = window.Find("Window background").GetComponent<Image>();
             var rooms = Enumerable.Range(1, 7).Select(i => new SteamRoomSummary {
                 Lobby = (ulong)i, Name = i == 2 ? "泪城同行" : "圣巢散步 · " + i, HostName = i == 2 ? "小雨" : "纸灯 " + i,
-                RoomVersion = SteamRoomRules.ClientVersion,
+                RoomVersion = i == 5 ? SteamRoomRules.GameVersion + "+0.3.4-rc2" : SteamRoomRules.ClientVersion,
                 MemberCount = i == 3 ? 4 : 1, MemberLimit = 4, HasPassword = i == 2
             }).ToArray();
             void Render(bool ready, bool friends = false, RoomSearchState search = RoomSearchState.Idle, SteamRoomSummary[] entries = null) =>
@@ -188,6 +269,10 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
             var roomVersion = page.GetComponentsInChildren<Text>(true).First(text => text.name == "Room version").text;
             Check(localVersion == "本机版本 " + SteamRoomRules.ClientVersion && roomVersion == SteamRoomRules.ClientVersion,
                 "room and local version labels match the active game and mod build");
+            var incompatible = SteamButton(page, "Room 5");
+            Check(!incompatible.interactable &&
+                incompatible.GetComponentsInChildren<Text>(true).Single(text => text.name == "Room action").text == "版本不符",
+                "rooms with a different client version explain why they cannot be joined");
             Check(!SteamButton(page, "Room 3").interactable && SteamButton(page, "Room 2").navigation.selectOnDown == SteamButton(page, "Room 4"),
                 "focus skips full rooms");
             yield return new WaitForEndOfFrame();
