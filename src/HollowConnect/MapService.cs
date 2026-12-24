@@ -34,11 +34,21 @@ internal sealed class MapService : IDisposable {
     }
     private static GameMap GameMap => GameManager.instance != null && GameManager.instance.gameMap != null
         ? GameManager.instance.gameMap.GetComponent<GameMap>() : null;
+    internal bool DebugInputConflict { get; private set; }
+    private void ObserveInputConflict(string message, string trace, LogType type) {
+        if (type != LogType.Exception || message == null || trace == null ||
+            !message.Contains("DebugMod.GlobalSettings.binds") || !trace.Contains("MapChanger.Input.DebugModKeyInputSource")) return;
+        // Do not install hooks in either external mod or swallow its errors.
+        Application.logMessageReceived -= ObserveInputConflict;
+        DebugInputConflict = true;
+        Hkmp.Logging.Logger.Warn("MapChanger cannot read DebugMod.GlobalSettings.binds; disable the incompatible DebugMod before restarting");
+    }
     public void Register() {
         On.GameMap.PositionCompass += OnPositionCompass;
         On.GameMap.WorldMap += OnWorldMap;
         var mapChanger = ModHooks.GetMod("MapChangerMod", onlyEnabled: true)?.GetType().Assembly;
         if (mapChanger != null) {
+            if (ModHooks.GetMod("DebugMod", onlyEnabled: true) != null) Application.logMessageReceived += ObserveInputConflict;
             const BindingFlags flags = BindingFlags.Public | BindingFlags.Static;
             var enabled = mapChanger.GetType("MapChanger.MapChangerMod")?.GetMethod("IsEnabled", flags, null, Type.EmptyTypes, null);
             var zone = mapChanger.GetType("MapChanger.Finder")?.GetMethod("GetMapZone", flags, null, new[] { typeof(string) }, null);
@@ -199,6 +209,7 @@ internal sealed class MapService : IDisposable {
     public void Remove(ushort id) { if (icons.TryGetValue(id, out var icon) && icon != null) Object.Destroy(icon); icons.Remove(id); }
     public void Clear() { foreach (var id in icons.Keys.ToArray()) Remove(id); open = false; }
     public void Dispose() {
+        Application.logMessageReceived -= ObserveInputConflict;
         Clear(); On.GameMap.PositionCompass -= OnPositionCompass; On.GameMap.WorldMap -= OnWorldMap; On.GameMap.CloseQuickMap -= OnClose;
         Hkmp.Util.MonoBehaviourUtil.Instance.OnUpdateEvent -= Update;
         if (mapFont != null) Object.Destroy(mapFont);

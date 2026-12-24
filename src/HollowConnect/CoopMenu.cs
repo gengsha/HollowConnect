@@ -18,7 +18,9 @@ public sealed partial class CoopMod {
     internal const string TeammateStatusOptionName = "队友状态条（本机）";
     internal static bool TeammateStatusLocked => CoopRuntime.Current?.Connected == true ? CoopRuntime.Current.LinkedHealthRuleEnabled :
         Settings.LinkedHealth && Settings.ShareProgress && Settings.ShareCharms;
-    internal static bool OptionLocked(string name) => name == TeammateStatusOptionName ? TeammateStatusLocked : RoomSettingsLocked;
+    internal const string OrdinaryHealthOptionName = "动态小怪血量（房主）";
+    internal static bool OptionLocked(string name) => name == TeammateStatusOptionName ? TeammateStatusLocked :
+        RoomSettingsLocked;
     internal const string SharedHealthOptionName = "共享血量（Beta，房主）";
     internal const string ObservationOptionName = "主动观战（Beta，本机）";
     internal static bool RoomSettingsLocked => CoopContext.RoomSettingsLocked?.Invoke() == true;
@@ -29,7 +31,7 @@ public sealed partial class CoopMod {
     private static List<IMenuMod.MenuEntry> GuardRoomSettings(List<IMenuMod.MenuEntry> entries) => entries.ConvertAll(entry => {
         if (!IsRoomSetting(entry.Name)) return entry;
         var save = entry.Saver;
-        entry.Saver = index => { if (!RoomSettingsLocked) save(index); };
+        entry.Saver = index => { if (!OptionLocked(entry.Name)) save(index); };
         entry.Description = RoomSettingLockHint + "\n" + entry.Description;
         return entry;
     });
@@ -63,7 +65,7 @@ public sealed partial class CoopMod {
         Hkmp.Menu.MenuPointerNavigation.Attach(screen);
         foreach (var option in screen.GetComponentsInChildren<MenuOptionHorizontal>(true)) {
             var entry = entries.FirstOrDefault(e => e.Name == option.gameObject.name);
-            if (entry.Name == BossHealthParameterRow.OptionName) option.gameObject.AddComponent<BossHealthParameterRow>().Initialize(option, screen);
+            if (BossHealthParameterRow.IsParameter(entry.Name)) option.gameObject.AddComponent<BossHealthParameterRow>().Initialize(option, screen, entry.Name);
             else if (entry.Name == LinkedHealthBonusRow.OptionName) option.gameObject.AddComponent<LinkedHealthBonusRow>().Initialize(option, screen);
             else if (entry.Loader != null && (IsRoomSetting(entry.Name) || entry.Name == TeammateStatusOptionName)) option.gameObject.AddComponent<CoopMenuLockRow>().Initialize(option, entry);
         }
@@ -224,6 +226,6 @@ internal sealed class CoopMenuLockRow : MonoBehaviour {
         }
         option.optionText.color = isLocked ? new Color(.65f, .65f, .65f, normalValue.a) : normalValue;
         if (description != null) description.text = entry.Name == CoopMod.TeammateStatusOptionName ? entry.Description :
-            isLocked ? entry.Description : entry.Description.Replace(CoopMod.RoomSettingLockHint + "\n", "");
+            isLocked && CoopMod.RoomSettingsLocked ? entry.Description : entry.Description.Replace(CoopMod.RoomSettingLockHint + "\n", "");
     }
 }

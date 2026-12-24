@@ -14,9 +14,13 @@ public sealed partial class RescueProbe {
         var authority = role == Environment.GetEnvironmentVariable("HOLLOWCONNECT_STORY_GATE_AUTHORITY");
         var mode = Environment.GetEnvironmentVariable("HOLLOWCONNECT_STORY_GATE_CHECK");
         var challenger = role == (Environment.GetEnvironmentVariable("HOLLOWCONNECT_MANTIS_CHALLENGER") ?? "host");
+        var entry = Environment.GetEnvironmentVariable("HOLLOWCONNECT_MANTIS_ENTRY");
+        var late = entry == "late";
+        var outside = !challenger && (late || entry == "outside");
         var peer = host ? "guest" : "host";
         using var noContact = IgnoreExternalCombatDamage();
         if (!authority) yield return Until(() => Has("mantis.first"), "first Mantis arena entrant");
+        if (late && !authority) yield return Until(() => Has("host.mantis.fighting"), "late entrance after Lord wakes");
         TransitionPoint.lastEntered = "top1";
         yield return RuleEnter(room, "top1");
         if (authority) Flag("mantis.first");
@@ -32,23 +36,26 @@ public sealed partial class RescueProbe {
         var lords = EntityReferences.Entities.Values.Where(e => e.Type == EntityType.MantisLord).ToArray();
         Check(lords.Length == 3 && lords.All(e => e.SourceScene == room + "_boss" && e.IsNativeAuthority == authority),
             "three native additive lords have expected first-entrant authority");
-        var prompt = fsms.Single(f => f.FsmName == "Challenge Start" && EntityReferences.Owner(f.gameObject) == null);
+        var prompt = fsms.SingleOrDefault(f => f.FsmName == "Challenge Start" && EntityReferences.Owner(f.gameObject) == null);
         var cage = fsms.Single(f => f.name == "mantis_cage_down" && EntityReferences.Owner(f.gameObject) == null);
         var localControl = fsms.Where(f => f.name == "Mantis Battle").ToArray();
         foreach (var control in localControl) EncounterSchema(control);
         var hero = HeroController.instance;
         var body = hero.GetComponent<Rigidbody2D>();
-        var startX = prompt.transform.position.x + (challenger ? .5f : 2.5f);
-        var floor = Physics2D.RaycastAll(new Vector2(startX, prompt.transform.position.y + 10), Vector2.down, 30, 1 << 8)
-            .Where(h => !h.collider.isTrigger && h.normal.y > .95f).OrderBy(h => Math.Abs(h.point.y - prompt.transform.position.y)).First();
-        var heroBounds = hero.GetComponent<Collider2D>().bounds;
-        hero.transform.position = new Vector3(startX, floor.point.y + heroBounds.extents.y - (heroBounds.center.y - hero.transform.position.y) + .1f, 0);
-        hero.AffectedByGravity(true); body.velocity = Vector2.zero; Physics2D.SyncTransforms();
-        Log("MANTIS PROMPT PRECONDITIONS hero=" + hero.transform.position + " floor=" + floor.collider.name + ":" + floor.point +
-            " prompt=" + prompt.enabled + ":" + string.Join(",", prompt.GetComponentsInChildren<Collider2D>(true)
-                .Select(c => c.name + ":" + c.enabled + ":" + c.isTrigger + ":" + c.bounds)));
+        void EnterArena() {
+            // Late snapshots can already have removed the prompt. Stand well
+            // outside its interaction radius but between the two native walls.
+            var startX = challenger ? prompt.transform.position.x + .5f : 38f;
+            var floor = Physics2D.RaycastAll(new Vector2(startX, 16), Vector2.down, 15, 1 << 8)
+                .Where(h => !h.collider.isTrigger && h.normal.y > .95f).OrderBy(h => Math.Abs(h.point.y - 6)).First();
+            var heroBounds = hero.GetComponent<Collider2D>().bounds;
+            hero.transform.position = new Vector3(startX, floor.point.y + hero.transform.position.y - heroBounds.min.y + .1f, 0);
+            hero.AffectedByGravity(true); body.velocity = Vector2.zero; Physics2D.SyncTransforms();
+            Log("MANTIS ENTRY hero=" + hero.transform.position + " floor=" + floor.collider.name + ":" + floor.point);
+        }
+        if (!outside) EnterArena();
         Flag(role + ".mantis.ready");
-        yield return Until(() => Has(peer + ".mantis.ready"), "both native Mantis participants ready");
+        if (!late) yield return Until(() => Has(peer + ".mantis.ready"), "both native Mantis participants ready");
         if (mode == "mantis-schema") yield break;
         var guardRequests = Environment.GetEnvironmentVariable("HOLLOWCONNECT_MANTIS_REQUEST_GUARDS") == "1";
         var main = EntityReferences.Entities.Values.Single(e => e.Type == EntityType.MantisLordBattle && e.Object.Host.name == "Battle Main");
@@ -78,10 +85,27 @@ public sealed partial class RescueProbe {
             Flag("mantis.challenged");
         }
         else yield return Until(() => Has("mantis.challenged"), "teammate actually presses native challenge input");
+        if (outside) {
+            yield return Until(() => Has(peer + ".mantis.landed"), "challenger cage landed");
+            yield return new WaitForSecondsRealtime(1);
+            Check(hero.transform.position.y > 25 && cage.ActiveStateName == "Idle" &&
+                !cage.GetComponentsInChildren<Collider2D>().Any(c => c.enabled && !c.isTrigger),
+                "open entrance while local hero remains above the arena: " + cage.ActiveStateName + " hero=" + hero.transform.position);
+            EnterArena();
+        }
+        var landed = false;
         var previous = "";
         var duplicated = false;
         var end = Time.realtimeSinceStartup + 40;
         while (Time.realtimeSinceStartup < end) {
+            if (!landed && cage.ActiveStateName == "Land") {
+                landed = true;
+                var walls = cage.GetComponentsInChildren<Collider2D>().Where(c => c.enabled && !c.isTrigger &&
+                    c.bounds.size.y > c.bounds.size.x && c.bounds.min.y < 7 && c.bounds.max.y > 15).ToArray();
+                Check(walls.Length == 2 && walls.Any(c => c.bounds.max.x < hero.transform.position.x) &&
+                    walls.Any(c => c.bounds.min.x > hero.transform.position.x), "both solid Mantis walls enclose local hero");
+                Flag(role + ".mantis.landed");
+            }
             var sample = "prompt=" + (prompt == null ? "destroyed" : prompt.ActiveStateName) + " cage=" + cage.ActiveStateName +
                 " local=" + string.Join(",", localControl.Select(f => f.FsmName + ":" + f.ActiveStateName)) +
                 " lords=" + string.Join(",", lords.Select(e => e.Object.Host == null ? "native body destroyed" : e.Object.Host.name + ":" + e.Object.Host.activeInHierarchy + ":" +
@@ -101,6 +125,8 @@ public sealed partial class RescueProbe {
                 if (lord.Object.Host == null) continue;
                 var hm = lord.Object.Host.GetComponent<HealthManager>();
                 if (hm.gameObject.activeInHierarchy && !hm.IsInvincible && hm.hp > 0) {
+                    if (late && !Has("host.mantis.fighting")) Flag("host.mantis.fighting");
+                    if (!Has(peer + ".mantis.landed")) continue;
                     Log("MANTIS NATIVE DAMAGE " + hm.name + " hp=" + hm.hp);
                     hm.ApplyExtraDamage(hm.hp);
                 }
@@ -111,6 +137,7 @@ public sealed partial class RescueProbe {
             !cage.GetComponentsInChildren<Collider2D>(true).Any(c => c.enabled && !c.isTrigger && c.gameObject.activeInHierarchy) &&
             hero.acceptingInput && !hero.controlReqlinquished && !PlayerData.instance.GetBool("disablePause"),
             "native two-phase Mantis completion releases local cage and player control");
+        Check(landed, "both participants saw the local cage land");
         if (guardRequests && !authority) Check(duplicated, "duplicate challenge guard exercised during native combat");
         var originalX = hero.transform.position.x;
         using (new MonoMod.RuntimeDetour.Hook(typeof(HeroController).GetMethod("LookForInput", BindingFlags.Instance | BindingFlags.NonPublic),

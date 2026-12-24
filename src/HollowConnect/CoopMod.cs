@@ -17,10 +17,20 @@ public sealed class Settings {
     public float OtherPlayerOpacity = 1f;
     public bool ColoredPlayerNames = true;
     public bool BossHealthScaling = false;
+    public bool OrdinaryEnemyHealthScaling;
     public bool BossDamageRanking = false;
     public bool TeammateStatus = false;
     public int BossTargetingMode = 1;
     public float BossExtraHealthPerPlayer = .6f;
+    private float? ordinaryExtraHealthPerPlayer;
+    public float OrdinaryExtraHealthPerPlayer {
+        get => ordinaryExtraHealthPerPlayer ?? .6f;
+        set => ordinaryExtraHealthPerPlayer = value;
+    }
+    // Only legacy JSON without an ordinary factor inherits the former shared value.
+    [System.Runtime.Serialization.OnDeserialized]
+    private void MigrateHealthFactor(System.Runtime.Serialization.StreamingContext _) =>
+        ordinaryExtraHealthPerPlayer ??= BossExtraHealthPerPlayer;
     public bool Rescue = true;
     public int RescueLimit = 0;
     public bool SpectateAfterExhaustion = false;
@@ -38,10 +48,11 @@ public sealed partial class CoopMod : Mod, IGlobalSettings<Settings>, ILocalSett
     public static CoopMod Instance;
     public static Settings Settings = new Settings();
     public static DeathStatistics Statistics = new DeathStatistics();
-    public const string Version = "0.3.4";
+    public const string Version = "0.3.5";
     // HKMP truncates addon versions to ten characters. Keep the wire revision
     // inside that limit, including candidate builds with a longer display name.
-    public const string NetworkVersion = "0.3.4";
+    // Welcome.Y now carries an independent ordinary-enemy factor.
+    public const string NetworkVersion = "0.3.5";
     public CoopMod() : base("HollowConnect") { Instance = this; }
     public override string GetVersion() => Version;
     public override List<(string, string)> GetPreloadNames() => new List<(string, string)> {
@@ -77,6 +88,8 @@ public sealed partial class CoopMod : Mod, IGlobalSettings<Settings>, ILocalSett
         new IMenuMod.MenuEntry("队友名字配色（本机）", new[]{"关闭", "开启"}, "默认开启。队友头顶名字与地图/方位颜色一致，自己保持白色；关闭后名字为白色。仅影响本机，立即生效。", i=>{ Settings.ColoredPlayerNames=i==1; Hkmp.CoopContext.RefreshPlayerVisuals(); }, ()=>Settings.ColoredPlayerNames?1:0),
         new IMenuMod.MenuEntry("动态 Boss 血量（房主）", new[]{"关闭", "开启"}, "默认关闭，房主开房前设置。使用下方增血参数 p，N 人等效血量为 1+p+p²+…+p^(N-1)，最高十倍；60% 时两人160%、三人196%。队友设置不影响房间。", i=>Settings.BossHealthScaling=i==1, ()=>Settings.BossHealthScaling?1:0),
         new IMenuMod.MenuEntry(BossHealthParameterRow.OptionName, new[]{BossHealthParameterRow.Format(Settings.BossExtraHealthPerPlayer)}, "输入百分比，默认60，范围0–400。60 表示 p=0.6；80 时两人180%、三人244%。回车确认，开房前设置。", _=>{}, ()=>0),
+        new IMenuMod.MenuEntry(OrdinaryHealthOptionName, new[]{"关闭", "开启"}, "默认关闭。按同房人数和下方小怪增血参数计算，最高十倍。仅对联机同步的小怪生效，不计入 Boss 伤害榜。", i=>Settings.OrdinaryEnemyHealthScaling=i==1, ()=>Settings.OrdinaryEnemyHealthScaling?1:0),
+        new IMenuMod.MenuEntry(BossHealthParameterRow.OrdinaryOptionName, new[]{BossHealthParameterRow.Format(Settings.OrdinaryExtraHealthPerPlayer)}, "输入百分比，默认60，范围0–400。60 表示 p=0.6；80 时两人180%、三人244%。回车确认，开房前设置。", _=>{}, ()=>0),
         new IMenuMod.MenuEntry(TeammateStatusOptionName, new[]{"关闭", "开启"}, "默认关闭。显示名字、到房间服务器的延迟和当前面具。共享血量开启时此项停用。", i => {
             if (!TeammateStatusLocked) Settings.TeammateStatus = i == 1;
         }, () => !TeammateStatusLocked && Settings.TeammateStatus ? 1 : 0),

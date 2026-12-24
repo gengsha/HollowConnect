@@ -37,6 +37,8 @@ public static class CoopContext {
     public static event Action PlayerVisualSettingsChanged;
     public static void RefreshPlayerVisuals() => PlayerVisualSettingsChanged?.Invoke();
     public static Func<double> BossHealthMultiplier;
+    public static Func<double> OrdinaryHealthMultiplier;
+    public static bool ScaleOrdinaryEnemies;
     public static Action<ulong> BossDefeated;
     public static Action BossEncounter;
     public static Action<int, UnityEngine.GameObject> BossDamage;

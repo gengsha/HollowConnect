@@ -22,10 +22,12 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
     private sealed class PendingSteamPeer {
         internal SteamNativeLink Link;
         internal double Deadline;
+        internal bool WaitLogged;
     }
     private readonly List<IDisposable> callbacks = new(), calls = new(), completedCalls = new();
     private readonly Dictionary<uint, SteamNativeLink> peers = new();
     private readonly Dictionary<uint, PendingSteamPeer> pendingPeers = new();
+    private SteamConnectionTrace joinTrace;
     private readonly SteamOperationEpoch epoch = new();
     private ExternalConnectionGateway gateway;
     private object lease;
@@ -106,6 +108,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             if (phase == Phase.StartingHost && gateway.IsConnected) CreateLobby();
             if (phase == Phase.ConnectingBridge) {
                 if (clientBridge.State == SteamBridgeClientState.Ready) {
+                    joinTrace?.Write("event=bridge-ready phase=ConnectingGame");
                     gateway.Connect(lease, clientBridge.LocalPort, hkmpUsername, false);
                     phase = Phase.ConnectingGame; deadline = Now + 45;
                     status = "Steam 已连接，正在加入游戏…";
@@ -114,6 +117,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
                 }
             }
             if (phase == Phase.ConnectingGame && gateway.IsConnected) {
+                joinTrace?.Write("event=game-connected");
                 phase = Phase.Playing; deadline = 0; status = "已连接 Steam 房间；请按游戏提示选择并确认存档";
             }
             if ((phase == Phase.StartingHost || phase == Phase.ConnectingGame) && gateway != null) {
@@ -156,7 +160,13 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         })));
         callbacks.Add(Callback<SteamNetConnectionStatusChangedCallback_t>.Create(m => Guard(() => ConnectionChanged(m))));
         callbacks.Add(Callback<LobbyChatUpdate_t>.Create(m => Guard(() => {
-            if (m.m_ulSteamIDLobby == lobby.m_SteamID) ValidateMembership();
+            if (m.m_ulSteamIDLobby != lobby.m_SteamID || lobby.m_SteamID == 0) return;
+            var guest = hosting ? m.m_ulSteamIDUserChanged : local.m_SteamID;
+            var subject = m.m_ulSteamIDUserChanged == local.m_SteamID ? "self" :
+                m.m_ulSteamIDUserChanged == originalHost.m_SteamID ? "owner" : "peer";
+            if (hosting || subject != "peer")
+                SteamConnectionTrace.Log($"event=membership pair={SteamConnectionTrace.Pair(lobby.m_SteamID, guest)} subject={subject} change={(EChatMemberStateChange)m.m_rgfChatMemberStateChange} phase={phase}");
+            ValidateMembership();
         })));
         callbacks.Add(Callback<LobbyDataUpdate_t>.Create(m => Guard(() => {
             if (m.m_ulSteamIDLobby == lobby.m_SteamID) {
@@ -414,6 +424,8 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         var id = pendingLobby; pendingLobby = 0; pendingConfirmation = false;
         pendingRoomHasPassword = false; pendingRoomSummary = null;
         hosting = false; joiningLobby = id; phase = Phase.JoiningLobby; deadline = Now + 30;
+        joinTrace = new SteamConnectionTrace(id, local.m_SteamID, false);
+        joinTrace.Write($"event=join-lobby version={SteamRoomRules.ClientVersion}");
         status = "正在加入 Steam 房间…";
         var attempt = epoch.Begin();
         CallResult<LobbyEnter_t> result = null;
@@ -427,6 +439,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
                     return;
                 }
                 joiningLobby = 0;
+                joinTrace.Write($"event=lobby-result ioFailure={io} result={(EChatRoomEnterResponse)entered.m_EChatRoomEnterResponse}");
                 if (!success) { Fail("Steam 加入失败：" + (EChatRoomEnterResponse)entered.m_EChatRoomEnterResponse); return; }
                 lobby = enteredLobby;
                 lobbyMembershipGraceUntil = Now + LobbyMembershipGraceSeconds;
@@ -459,9 +472,10 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         }
         var identity = new SteamNetworkingIdentity(); identity.SetSteamID64(originalHost.m_SteamID);
         SteamNetworkingSockets.InitAuthentication();
+        joinTrace.Write("event=connect-p2p");
         var connection = SteamNetworkingSockets.ConnectP2P(ref identity, SteamRoomRules.VirtualPort, 0, null);
         if (connection.m_HSteamNetConnection == 0) { Fail("Steam P2P 连接启动失败"); return; }
-        var link = new SteamNativeLink(connection, originalHost.m_SteamID);
+        var link = new SteamNativeLink(connection, originalHost.m_SteamID, joinTrace);
         peers.Add(connection.m_HSteamNetConnection, link);
         clientBridge = new SteamBridgeClientCore(link, SteamRoomRules.BridgeSecret(session, roomPassword));
         worker = new SteamBridgeWorker("HollowConnect Steam guest", clientBridge); worker.Start();
@@ -482,10 +496,14 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         if ((!localMember || !hostMember) && Now < lobbyMembershipGraceUntil) return;
         if (!localMember || !hostMember ||
             !ReadMetadata(out var currentSession, out var owner) || owner != originalHost || currentSession != session) {
+            joinTrace?.Write($"event=lobby-invalid localMember={localMember} hostMember={hostMember}");
             Fail("原房间已结束，请重新获取房主邀请"); return;
         }
         foreach (var peer in peers.ToArray())
-            if (!IsMember(peer.Value.Remote)) peer.Value.Close(SteamBridgeProtocol.CloseReasonBase, "Lobby membership ended");
+            if (!IsMember(peer.Value.Remote)) {
+                peer.Value.Trace.Write($"event=member-missing phase={phase}");
+                peer.Value.Close(SteamBridgeProtocol.CloseReasonBase, "Lobby membership ended");
+            }
     }
 
     private void AdmitPendingPeers() {
@@ -499,7 +517,11 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             }
 
             var member = IsMember(pending.Link.Remote);
-            if (!member && Now < pending.Deadline) continue;
+            if (!member && Now < pending.Deadline) {
+                if (!pending.WaitLogged) pending.Link.Trace.Write("event=waiting-for-membership");
+                pending.WaitLogged = true;
+                continue;
+            }
             pendingPeers.Remove(handle);
 
             if (!hosting || phase != Phase.Playing || hostBridge == null || !member ||
@@ -507,7 +529,9 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
                 pending.Link.Close(1000, member ? "Room unavailable" : "Lobby membership not confirmed");
                 continue;
             }
-            if (SteamNetworkingSockets.AcceptConnection(pending.Link.Handle) != EResult.k_EResultOK) {
+            var result = SteamNetworkingSockets.AcceptConnection(pending.Link.Handle);
+            pending.Link.Trace.Write($"event=admit member=true result={result}");
+            if (result != EResult.k_EResultOK) {
                 pending.Link.Close(1000, "Accept failed");
                 continue;
             }
@@ -521,21 +545,35 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
 
     private void ConnectionChanged(SteamNetConnectionStatusChangedCallback_t change) {
         var connection = change.m_hConn; var info = change.m_info;
-        if (pendingPeers.ContainsKey(connection.m_HSteamNetConnection)) {
+        pendingPeers.TryGetValue(connection.m_HSteamNetConnection, out var waiting);
+        peers.TryGetValue(connection.m_HSteamNetConnection, out var active);
+        var link = waiting?.Link ?? active;
+        if (link != null) {
+            link.Trace.Write($"event=status phase={phase} from={change.m_eOldState} to={info.m_eState}");
+            if (info.m_eState is ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_ClosedByPeer or
+                ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_ProblemDetectedLocally)
+                link.ObserveEnd(info, "callback");
+        }
+        if (waiting != null) {
             AdmitPendingPeers();
             if (pendingPeers.ContainsKey(connection.m_HSteamNetConnection)) return;
         }
         if (info.m_eState == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connecting &&
             listener.m_HSteamListenSocket != 0 && info.m_hListenSocket == listener) {
             var id = info.m_identityRemote.GetSteamID64();
-            if (!hosting || phase != Phase.Playing || id == 0 || id == local.m_SteamID ||
-                hostBridge == null || peers.Values.Any(p => p.Remote == id && p.State != SteamBridgeLinkState.Closed) ||
-                pendingPeers.Values.Any(p => p.Link.Remote == id && p.Link.State != SteamBridgeLinkState.Closed) ||
-                peers.Count + pendingPeers.Count >= SteamRoomRules.MaxMembers - 1) {
+            var trace = new SteamConnectionTrace(lobby.m_SteamID, id, true);
+            trace.Write($"event=incoming phase={phase} active={peers.Count} pending={pendingPeers.Count}");
+            var reject = !hosting || phase != Phase.Playing || hostBridge == null ? "not-ready" :
+                id == 0 || id == local.m_SteamID ? "invalid-peer" :
+                peers.Values.Any(p => p.Remote == id && p.State != SteamBridgeLinkState.Closed) ? "already-active" :
+                pendingPeers.Values.Any(p => p.Link.Remote == id && p.Link.State != SteamBridgeLinkState.Closed) ? "already-pending" :
+                peers.Count + pendingPeers.Count >= SteamRoomRules.MaxMembers - 1 ? "full" : null;
+            if (reject != null) {
+                trace.Write("event=reject reason=" + reject);
                 SteamNetworkingSockets.CloseConnection(connection, 1000, "Room unavailable", false); return;
             }
             pendingPeers[connection.m_HSteamNetConnection] = new PendingSteamPeer {
-                Link = new SteamNativeLink(connection, id),
+                Link = new SteamNativeLink(connection, id, trace),
                 Deadline = Now + LobbyMembershipGraceSeconds
             };
             AdmitPendingPeers();
@@ -546,7 +584,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
             known.Close(1000, "Room identity changed");
         else if (info.m_eState == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connected &&
             TryGetConnectionPing(connection, out var ping))
-            Hkmp.Logging.Logger.Info("Steam connection established: pingMs=" + ping +
+            known.Trace.Write("event=connected Steam connection established: pingMs=" + ping +
                 "; relayPOP=" + info.m_idPOPRelay.m_SteamNetworkingPOPID +
                 "; remotePOP=" + info.m_idPOPRemote.m_SteamNetworkingPOPID);
         if (info.m_eState == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_ClosedByPeer ||
@@ -581,6 +619,8 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
         if (cleaning) return;
         cleaning = true;
         try {
+            joinTrace?.Write($"event=cleanup phase={phase}");
+            joinTrace = null;
             epoch.Cancel(); deadline = 0; joiningLobby = 0;
             // Stop public entry points first, then retire only the game session
             // that this module owns. Never clear another mod's rich presence.
@@ -638,6 +678,7 @@ internal sealed partial class SteamRoomRuntime : MonoBehaviour {
     }
 
     private void Fail(string message) {
+        joinTrace?.Write($"event=failure phase={phase} bridge={clientBridge?.State}");
         lastError = message; Visible = true;
         Hkmp.Logging.Logger.Warn(message);
         try { Leave(message); } catch (Exception e) { Hkmp.Logging.Logger.Warn("Steam cleanup: " + e.Message); }

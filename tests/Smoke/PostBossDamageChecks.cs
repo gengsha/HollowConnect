@@ -11,6 +11,7 @@ namespace HollowConnect.Smoke;
 
 public sealed partial class RescueProbe {
     private bool PostBossDamageCheck => Environment.GetEnvironmentVariable("HOLLOWCONNECT_POST_BOSS_DAMAGE_CHECK") == "1";
+    private bool OrdinaryHealthCheck => Environment.GetEnvironmentVariable("HOLLOWCONNECT_ORDINARY_HEALTH_CHECK") == "1";
     private string postBossPlayerDamage;
     private static string PlayerDamageSignature() => string.Join(",", new[] {
         "nailDamage", "nailSmithUpgrades", "fireballLevel", "quakeLevel", "screamLevel"
@@ -39,18 +40,23 @@ public sealed partial class RescueProbe {
         var other = host ? "guest" : "host";
         Check(PlayerDamageSignature() == postBossPlayerDamage, "actual boss death leaves player damage properties unchanged");
         Check(Math.Abs(runtime.CurrentBossHealthMultiplier() - 1.6) < .00001, "ordinary damage check runs while two-player boss setting remains enabled");
+        Check(Hkmp.CoopContext.ScaleOrdinaryEnemies == OrdinaryHealthCheck, "ordinary rule comes from host, not scene authority");
+        Check(Math.Abs(runtime.CurrentOrdinaryHealthMultiplier() - (OrdinaryHealthCheck ? 1.2 : 1)) < .00001,
+            "ordinary multiplier uses its own host parameter");
         if (authority) {
             var child = children.OrderBy(h => EntityReferences.Owner(h.gameObject).Id).First();
             var id = EntityReferences.Owner(child.gameObject).Id;
             var before = child.hp;
             Check(before > 4, "native ordinary child survives all nonfatal damage checks");
+            var observers = (IDictionary)typeof(BossDamageScaling).GetField("Observers", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            Check(!observers.Contains(child.GetInstanceID()), "ordinary damage excluded from boss rankings");
             NativeDamage(child, AttackTypes.Nail, 1);
-            Check(child.hp == before - 1, "after actual boss death ordinary nail damage is full 1 not scaled to zero");
+            Check(child.hp == before - (OrdinaryHealthCheck ? 0 : 1), "ordinary nail debit follows child rule");
             NativeDamage(child, AttackTypes.Spell, 1, 2);
-            Check(child.hp == before - 3, "after actual boss death ordinary spell damage keeps native multiplier");
+            Check(child.hp == before - (OrdinaryHealthCheck ? 2 : 3), "ordinary spell multiplier precedes scaling");
             Check(child.GetComponent<ExtraDamageable>() != null, "ordinary child has native player extra-damage receiver");
             NativePlayerExtra(child, 1);
-            Check(child.hp == before - 4, "after actual boss death ordinary player extra damage is full 1");
+            Check(child.hp == before - (OrdinaryHealthCheck ? 3 : 4), "ordinary extra damage carries fractional remainder");
             File.WriteAllText(Path.Combine(root, "postboss.damage-result"), id + "," + child.hp);
         } else {
             yield return Until(() => Has("postboss.damage-result"), "authority checked ordinary damage after real boss death");

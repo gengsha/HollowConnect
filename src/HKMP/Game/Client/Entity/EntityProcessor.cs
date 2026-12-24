@@ -184,6 +184,8 @@ internal class EntityProcessor {
             );
         }
 
+        entity.Perception = EnemyPerceptionPolicy.For(foundEntry.Type,
+            SpawnedId.HasValue || parentHostObject != null, targetScope || foundEntry.BossSupport, foundEntry.BaseObjectName);
         _entities[id] = entity;
         EntityReferences.Register(entity);
 

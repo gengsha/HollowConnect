@@ -17,6 +17,10 @@ public sealed partial class ProgressProbe {
         var manager = Field<EntityManager>(engine.ClientManager, "_entityManager");
         var bossEntity = EntityReferences.Entities.Values.Single(e => e.Type == EntityType.LostKin && e.SourceScene == scene);
         var boss = (manager.IsSceneHost ? bossEntity.Object.Host : bossEntity.Object.Client).GetComponent<HealthManager>();
+        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_LOST_KIN_LIFECYCLE") == "transfer") {
+            yield return LostKinTransfer(manager, boss, initialOrbs);
+            yield break;
+        }
         var nativeControl = boss.GetComponents<PlayMakerFSM>().Single(f => f.FsmName == "IK Control");
         Mark("KIN PREFLIGHT authority=" + manager.IsSceneHost + " object=" + boss.name + " hp=" + boss.hp +
             " active=" + boss.gameObject.activeInHierarchy + " invincible=" + boss.IsInvincible + " state=" + nativeControl.ActiveStateName);

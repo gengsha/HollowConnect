@@ -52,6 +52,10 @@ public sealed partial class ProgressProbe {
             var nativeHudTexture = GameCameras.instance.hudCanvas.GetComponentsInChildren<tk2dSprite>(true)
                 .Single(sprite => sprite.name == "Health 1").GetCurrentSpriteDef().material.mainTexture;
 #endif
+#if !HOLLOW_UNITY6
+            if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SKIN_ORB") == "1")
+                yield return CheckSoulOrb(selectedSkin);
+#endif
             SelectFromSkinMenu(selectedSkin ?? "");
             yield return null;
             var expected = AtlasSkinPacks.GetTexture(selectedSkin ?? "", "Knight.png");
@@ -92,6 +96,46 @@ public sealed partial class ProgressProbe {
     }
 
     private static string SkinButtonLabel(MenuButton button) => button.GetComponentInChildren<Text>(true).text;
+
+#if !HOLLOW_UNITY6
+    private IEnumerator CheckSoulOrb(string id) {
+        SelectFromSkinMenu("");
+        var sprites = GameCameras.instance.hudCanvas.GetComponentsInChildren<SpriteRenderer>(true);
+        var orb = sprites.Single(s => s.name == "Orb Full");
+        var original = orb.sprite;
+        var hero = HeroController.instance;
+        var saved = PlayerData.instance.MPCharge;
+        hero.SetMPCharge(0);
+        SelectFromSkinMenu(id);
+        yield return new WaitForSecondsRealtime(1);
+        var texture = AtlasSkinPacks.GetTexture(id, "OrbFull.png");
+        ResourceCheck(texture != null && orb.sprite.texture == texture && orb.sprite.pixelsPerUnit == original.pixelsPerUnit,
+            "local OrbFull sprite and native scale: " + id);
+        var pulse = orb.transform.Find("Pulse Sprite").GetComponent<SpriteRenderer>();
+        ResourceCheck(!orb.gameObject.activeInHierarchy, "empty soul hides the overlay");
+        hero.AddMPCharge(99);
+        yield return Until(() => orb.gameObject.activeInHierarchy && orb.enabled && orb.color.a > 0,
+            "native full soul displays the overlay", 4);
+        ResourceCheck(orb.sprite.texture == texture && pulse.forceRenderingOff,
+            "custom full soul is not covered by the vanilla pulse");
+        SelectFromSkinMenu("");
+        ResourceCheck(orb.sprite == original && !pulse.forceRenderingOff, "original orb and glow restored while full");
+        SelectFromSkinMenu(id);
+        hero.TakeMP(33);
+        yield return Until(() => !orb.gameObject.activeInHierarchy, "spending soul hides the overlay", 4);
+        // MP LOSE deactivates Orb Full immediately, before its drain animation
+        // accepts another MP GAIN. Do not send both events in the same frame.
+        yield return new WaitForSecondsRealtime(1);
+        ResourceCheck(PlayerData.instance.MPCharge == 66, "native spend removed one spell cost");
+        hero.AddMPCharge(33);
+        ResourceCheck(PlayerData.instance.MPCharge == 99, "native refill reached full soul");
+        yield return Until(() => orb.gameObject.activeInHierarchy && orb.sprite.texture == texture,
+            "refill shows the selected artwork again", 4);
+        hero.TakeMP(99);
+        yield return Until(() => !orb.gameObject.activeInHierarchy, "drained soul hides the overlay", 4);
+        hero.SetMPCharge(saved);
+    }
+#endif
 
     private void OpenSkinFixture() {
         global::Language.Language.SwitchLanguage(global::Language.LanguageCode.ZH);
@@ -403,6 +447,13 @@ public sealed partial class ProgressProbe {
             yield return ResourceBarrier("skin-restored");
         }
         if (ManagerCase) yield return SkinManagerRoomChecks(remoteSkin);
+#if !HOLLOW_UNITY6
+        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SKIN_ORB") == "1") {
+            var orb = GameCameras.instance.hudCanvas.GetComponentsInChildren<SpriteRenderer>(true).Single(r => r.name == "Orb Full");
+            ResourceCheck(orb.sprite.texture == AtlasSkinPacks.GetTexture(CompatibilitySkinFor(role), "OrbFull.png"),
+                "room transitions, peer changes and rescan preserve the local soul orb");
+        }
+#endif
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_SKIN_CASE") == "boundaries") yield break;
         var stag = Object.FindObjectsOfType<PlayMakerFSM>().Single(f => f.name == "Stag" && f.FsmName == "Stag Control");
         stag.SendEvent("STAG BELL RUNG");

@@ -167,7 +167,7 @@ internal sealed class SteamBridgeClientCore : ISteamBridgePump {
 
                     _lastActivity = now;
                     SetState(SteamBridgeClientState.Ready);
-                    Logger.Info($"Steam bridge client: accepted by host, local port {LocalPort}");
+                    Logger.Info($"Steam bridge client: accepted by host, local port {LocalPort}; {_link.Description}");
                 } else if (now - _handshakeStartedAt > _limits.ResponseTimeoutMs) {
                     Fail(SteamBridgeClientState.Failed, SteamBridgeProtocol.Describe(SteamBridgeResult.TimedOut));
                 }
@@ -228,7 +228,7 @@ internal sealed class SteamBridgeClientCore : ISteamBridgePump {
         _failureMessage = message;
         SetState(state);
         Logger.Info(
-            $"Steam bridge client: {state}: {message}; datagrams to host {ForwardedToHost}, to local {ForwardedToLocal}"
+            $"Steam bridge client: {state}: {message}; datagrams to host {ForwardedToHost}, to local {ForwardedToLocal}; {_link.Description}"
         );
 
         try {

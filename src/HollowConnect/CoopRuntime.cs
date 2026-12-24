@@ -51,6 +51,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
     private readonly Dictionary<string, FieldInfo> fields = new Dictionary<string, FieldInfo>();
     private readonly SaveChanges sceneSaveChanges = new SaveChanges();
     private MapService map;
+    private bool inputConflictShown;
     private ShadeService shades;
     private PersonalDeath personalDeath;
     private readonly EntryProtectionWindow entryProtection = new EntryProtectionWindow();
@@ -58,15 +59,17 @@ public sealed partial class CoopRuntime : MonoBehaviour {
     private string protectionSession = "";
     private bool protectEntry;
     private bool bossHealthScaling;
-    private float bossExtraHealth, bossHealthDecay;
-    internal double CurrentBossHealthMultiplier() {
-        if (!Connected || !bossHealthScaling || Resetting || Returning) return 1;
+    private float bossExtraHealth, ordinaryExtraHealth;
+    internal double CurrentBossHealthMultiplier() => CurrentHealthMultiplier(bossHealthScaling, bossExtraHealth);
+    internal double CurrentOrdinaryHealthMultiplier() => CurrentHealthMultiplier(CoopContext.ScaleOrdinaryEnemies, ordinaryExtraHealth);
+    private double CurrentHealthMultiplier(bool enabled, float factor) {
+        if (!enabled || !Connected || Resetting || Returning) return 1;
         var count = Observing ? 0 : 1;
         var now = Now;
         foreach (var peer in Peers.Values)
             if (peer.State != null && peer.State.Scene == CoopContext.LocalScene && now - peer.Seen < 2 &&
                 peer.Life != Life.Returning && !Party.Observer(peer.Life)) count++;
-        return BossHealthScale.Multiplier(count, bossExtraHealth);
+        return BossHealthScale.Multiplier(count, factor);
     }
     private bool takingDamage, nativeHitPlayed;
     private int damageHazard;
@@ -354,6 +357,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         CoopContext.RemotePlayerOpacity = () => float.IsNaN(CoopMod.Settings.OtherPlayerOpacity) ? 1 : Mathf.Clamp01(CoopMod.Settings.OtherPlayerOpacity);
         CoopContext.PlayerNameColor = id => CoopMod.Settings.ColoredPlayerNames ? MapService.PeerColor(id) : Color.white;
         CoopContext.BossHealthMultiplier = CurrentBossHealthMultiplier;
+        CoopContext.OrdinaryHealthMultiplier = CurrentOrdinaryHealthMultiplier;
         CoopContext.BossDefeated = ReportBossDefeated;
         CoopContext.BossEncounter = BeginDamageEncounter;
         CoopContext.BossDamage = ReportBossDamage;
@@ -361,6 +365,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         CoopContext.FinishRadianceIntro = scene => Playable && !Down && !Resetting && !Returning &&
             HeroController.instance.transitionState == GlobalEnums.HeroTransitionState.WAITING_TO_TRANSITION && FinishRadianceWarpPresentation(scene);
         map.Register();
+        UnitySceneManager.activeSceneChanged += ObserveDreamReturn;
         RegisterBenchwarp();
         On.HeroController.Die += OnDie;
         On.HeroController.TakeDamage += TakeDamage;
@@ -424,6 +429,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         CoopMod.RoomRuleRevision++;
         flexibleBossTargeting = false;
         pendingWarp = null; warpNotice = "";
+        dreamReturnRoom = null;
         ClearTeammateWarpSequence();
         DebugEvent("disconnect", DebugEventSeverity.Warning);
         BossTravel.RestoreTransientContext();
@@ -467,13 +473,14 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             // An older Welcome has no opt-out bit and keeps existing behavior.
             ShareCharms = (m.Value & 16) == 0;
             bossVictoryRescue = (m.Value & 32) == 0;
-            bossHealthScaling = (m.Value & 64) != 0;
+            bossHealthScaling = (m.Value & Message.WelcomeBossScaling) != 0;
+            CoopContext.ScaleOrdinaryEnemies = m.ScalesOrdinaryEnemies;
             SpectateAfterExhaustion = (m.Value & 128) != 0;
             flexibleBossTargeting = (m.Value & 256) != 0;
             damageRankingEnabled = (m.Value & 512) != 0;
             ApplyLinkedWelcome(m);
             RescueLimit = (int)Math.Min(999u, m.Aux);
-            bossExtraHealth = m.X; bossHealthDecay = m.Y;
+            bossExtraHealth = m.X; ordinaryExtraHealth = m.Y;
             CoopMod.RoomRuleRevision++;
             Notice("协作连接已建立" + (Shared ? " · 共享进度开启" : "") + " · F3 按随机顺序传送队友 · 按住 " + CoopMod.Settings.DeathLeaderboardKey + " 查看死亡榜");
             nextPresence = nextProgress = 0;
@@ -709,6 +716,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         if (EmergencyShortcutPressed()) RequestEmergencyDirtmouthBench();
         if (emergencyBenchActive) { teammateStatusView?.Hide(); return; }
         TickObservation();
+        TickShadeActionPrompt();
         if (KeyPressed(KeyCode.F9)) ToggleDebugPanel();
         SampleDebugState();
         if (resourceSlot != CoopMod.Statistics || resourcePlayerData != PlayerData.instance) {
@@ -732,10 +740,17 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         }
         resources.Tick();
         TickLinkedHealth();
-        resourceNotifications.Tick(Connected && Shared && Playable && !Down && !Resetting && !Returning &&
+        var canNotify = Connected && Playable && !Down && !Resetting && !Returning &&
             !GameManager.instance.isPaused && Time.timeScale > 0 &&
-            HeroController.instance.acceptingInput && !HeroController.instance.controlReqlinquished);
+            HeroController.instance.acceptingInput && !HeroController.instance.controlReqlinquished;
+        if (canNotify && map.DebugInputConflict && !inputConflictShown) {
+            inputConflictShown = true;
+            ShowWarpNotice("MapChanger 与 DebugMod 按键冲突，请禁用不兼容的 DebugMod 后重启");
+        }
+        var resourceText = resourceNotifications.Tick(canNotify && Shared && Time.realtimeSinceStartup >= warpNoticeUntil);
+        if (resourceText != null) ShowWarpNotice(resourceText);
         RecoverWhiteDefenderDreamEntry();
+        TickDreamReturnFade();
         RecoverPendingWarpEntry();
         if (!Connected) return;
         TickTeammateStatus();
@@ -807,6 +822,14 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             !hero.acceptingInput || hero.controlReqlinquished || camera != null && camera.mode == CameraController.CameraMode.FROZEN;
         if (!staleEntry) {
             dreamRecoveryDone = true; return;
+        }
+        // The local intro can start before the entry watchdog fires. A
+        // grounded/airborne roar owns control until its own ROAR EXIT; it
+        // isn't a failed warp. Recheck after release if entry is incomplete.
+        if (hero.gameObject.LocateMyFSM("Roar Lock")?.ActiveStateName is "Lock Air" or "Lock Grounded") {
+            if (gm.HasFinishedEnteringScene && !gm.IsInSceneTransition && hero.isHeroInPosition)
+                dreamRecoveryDone = true;
+            return;
         }
         if (!dreamRecoveryLogged) {
             dreamRecoveryLogged = true;
@@ -1089,7 +1112,15 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             if (value) LinkedCharmDenied(); else ForgetLinkedCharm(key);
             return false;
         }
-        return Connected && ProgressCatalog.CanShare(key, Shared, ShareCharms) && granted.Get(key) == 1 || value;
+        if (Connected && ProgressCatalog.CanShare(key, Shared, ShareCharms) && granted.Get(key) == 1) return true;
+        // Reject only a *new* local corpse write inconsistent with the live
+        // body. Never undo a loaded record or an accepted progress grant.
+        if (value && key == "infectedKnightDreamDefeated" && Connected && DreamArena.ContradictsLiveKin() &&
+            !PlayerData.instance.GetBoolInternal(key)) {
+            DebugEvent("kin-live-defeat-rejected", DebugEventSeverity.Warning);
+            return false;
+        }
+        return value;
     }
     private int OnSetInt(string key, int value) {
         var linked = LinkedHealthWrite(key, value);
@@ -1168,6 +1199,9 @@ public sealed partial class CoopRuntime : MonoBehaviour {
     private void RefreshRoyalCharmCost() {
         var pd = PlayerData.instance;
         if (!ShareCharms || pd.GetInt("royalCharmState") != 4 || pd.GetInt("charmCost_36") == 0) return;
+        // CharmChanger owns the local Kingsoul / Void Heart cost, including
+        // intentional nonzero values. Never publish this choice to peers.
+        if (ModHooks.GetMod("CharmChanger", onlyEnabled: true) != null) return;
         // Native Void Heart acquisition also clears Kingsoul's notch cost.
         // A ledger grant skips that cutscene. Reconcile unchanged state too,
         // so saves affected by the old sync recover on the next progress tick.
@@ -1532,6 +1566,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
                 GUILayout.Label(++rank + ". " + entry.Key + (entry.Key == localName ? Hkmp.Ui.Localize.T("（你）") : "") + "   " + string.Format(Hkmp.Ui.Localize.T("{0} 次倒地"), entry.Value), style);
             GUILayout.EndScrollView(); GUILayout.EndArea();
         }
+        DrawShadeActionPrompt(style);
         DrawDebugPanel(style);
     }
 
@@ -1581,6 +1616,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         On.HeroController.Pause -= ObservationPause;
         ResetLinkedHealth();
         On.GameManager.BeginSceneTransitionRoutine -= TrackNativeTransition;
+        UnitySceneManager.activeSceneChanged -= ObserveDreamReturn;
         GameManager.SceneTransitionBegan -= TrackNativeLoader;
         teammateDream?.Dispose();
         BossTravel.Unregister();
@@ -1596,6 +1632,8 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         CoopMod.ActiveRoomSettingLabel = null;
         CoopMod.RoomRuleRevision++;
         CoopContext.RemotePlayerOpacity = null; CoopContext.PlayerNameColor = null; CoopContext.BossHealthMultiplier = null;
+        CoopContext.OrdinaryHealthMultiplier = null;
+        CoopContext.ScaleOrdinaryEnemies = false;
         CoopContext.BossDefeated = null;
         CoopContext.BossEncounter = null; CoopContext.BossDamage = null;
         UnregisterDamageRanking();

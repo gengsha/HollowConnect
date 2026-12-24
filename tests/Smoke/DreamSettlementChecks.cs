@@ -65,6 +65,16 @@ public sealed partial class ProgressProbe {
         var triggers = Object.FindObjectsOfType<Collider2D>(true).Where(c => c.gameObject.scene.name == scene && c.isTrigger && c.enabled && c.gameObject.activeInHierarchy &&
             (c.name.Contains("Battle") || c.name.Contains("Boss") || c.name.Contains("Start") || c.GetComponents<PlayMakerFSM>().Any(f => f.FsmName == "Battle Control"))).ToArray();
         Mark("SETTLEMENT native triggers=" + string.Join(",", triggers.Select(t => t.name + "=" + t.bounds)));
+        if (DreamAuditMode is "roar" or "paired") {
+            yield return DreamAuditRoar(scene, manager, body, triggers);
+            yield break;
+        }
+        if (DreamAuditMode is "transfer" or "phase2") {
+            if (triggers.Length == 0 || DreamAuditMode == "phase2" && scene != "Dream_02_Mage_Lord")
+                throw new Exception("Unexpected dream transfer preflight: " + scene);
+            yield return DreamAuditTransfer(scene, manager, body, triggers.OrderByDescending(t => t.bounds.center.y).First().bounds.center);
+            yield break;
+        }
         HeroController.instance.transform.position = triggers.Length > 0 ? triggers.OrderByDescending(t => t.bounds.center.y).First().bounds.center : body.transform.position + Vector3.left * 4;
         Freeze(); Physics2D.SyncTransforms();
         yield return Until(() => body.gameObject.activeInHierarchy && !body.IsInvincible && body.hp > 0 &&
@@ -96,8 +106,10 @@ public sealed partial class ProgressProbe {
         if (GameManager.instance.sceneName != DreamReturnRoom(scene)) throw new Exception("Native dream return failed: expected " + DreamReturnRoom(scene));
         var wake = HeroController.instance.GetComponents<PlayMakerFSM>().Single(f => f.FsmName == "Dream Return");
         yield return Until(() => wake.ActiveStateName == "Ready" || AliveScene(DreamReturnRoom(scene)), "native dream wake awaits input", 20);
+        if (DreamAuditMode == "wake") yield return DreamAuditWake(wake, true);
         if (wake.ActiveStateName == "Ready") wake.Fsm.Event(wake.Fsm.ActiveState.Actions.OfType<ListenForJump>().Single().wasPressed);
         yield return Until(() => AliveScene(DreamReturnRoom(scene)), "native dream wake restores personal input", 20);
+        if (DreamAuditMode == "wake") yield return DreamAuditWake(wake, false);
         TraceDreamSettlement(scene, "returned with personal control");
         if (!pd.GetBool(DreamDefeatKey(scene))) throw new Exception("Dream participant missing native defeat metadata after return: " + scene);
         if (counter != null && pd.GetInt(counter) != initialWins + 1) throw new Exception("Personal dream win count missing or duplicated: " + counter +

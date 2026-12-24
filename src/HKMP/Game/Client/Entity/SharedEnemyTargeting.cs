@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Hkmp.Game.Client.Entity;
 
-// Keep the native range, raycast and attack actions. Only the crystal enemies'
+// Keep the native range, raycast and attack actions. Only supported enemies'
 // perception may read another living player; replicas and local progression do
 // not acquire new triggers or persist remote avatars in native FSM variables.
 internal static class SharedEnemyTargeting {
@@ -33,18 +33,40 @@ internal static class SharedEnemyTargeting {
         region.AddComponent<RemoteEnemyActivationRegion>();
     }
 
-    internal static bool Allows(GameObject owner) {
-        if (CoopContext.Resetting || CoopContext.LocalWorldOnly || owner == null || EntityReferences.IsReplica(owner)) return false;
+    private static Entity Authority(GameObject owner, EnemyPerception required) {
+        if (CoopContext.Resetting || CoopContext.LocalWorldOnly || owner == null) return null;
         var e = EntityReferences.Owner(owner);
-        return e != null && e.IsNativeAuthority && !e.BossTargetScope &&
-            e.Type is (EntityType.HuskMiner or EntityType.CrystallisedHusk or EntityType.CrystalHunter or
-                EntityType.CrystalCrawler or EntityType.CrystalTurret or EntityType.Shardmite or EntityType.Glimback) &&
-            EntityReferences.Entities != null && EntityReferences.Entities.TryGetValue(e.Id, out var live) && live == e;
+        if (e == null || e.Perception < required || !e.IsNativeAuthority || e.BossTargetScope ||
+            EntityReferences.IsReplica(owner) || EntityReferences.Entities == null ||
+            !EntityReferences.Entities.TryGetValue(e.Id, out var live) || live != e) return null;
+        return e;
+    }
+
+    internal static bool CanActivate(GameObject owner) => Authority(owner, EnemyPerception.Activate) != null;
+
+    internal static GameObject Target(GameObject owner) {
+        // Vision, facing and attack range children must measure from the same
+        // body, even if a native FSM detached its range object during Init.
+        var e = Authority(owner, EnemyPerception.Target);
+        return e == null ? null : CoopContext.NearestEnemyTarget?.Invoke(e.Object.Host);
     }
 
     internal static void Register() {
         if (Hooks.Count != 0) return;
         try {
+            // Zombie Swipe requires BOTH CheckAlertRange and GetCanSeeHero.
+            // Redirect only the hero end of the native ray, retaining its origin,
+            // terrain mask, distance, and native alert-volume short circuit.
+            var update = typeof(LineOfSightDetector).GetMethod("Update", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?? throw new MissingMethodException(nameof(LineOfSightDetector), "Update");
+            Hooks.Add(new ILHook(update, il => {
+                var cursor = new ILCursor(il);
+                cursor.GotoNext(MoveType.After,
+                    i => i.MatchLdloc(out var index) && il.Body.Variables[index].VariableType.FullName == typeof(HeroController).FullName,
+                    i => i.MatchCallOrCallvirt<UnityEngine.Component>("get_transform"));
+                cursor.Emit(OpCodes.Ldarg_0);
+                cursor.EmitDelegate<Func<Transform, LineOfSightDetector, Transform>>(SightTarget);
+            }));
             foreach (var method in new[] { "DoTriggerEnter2D", "DoTriggerStay2D", "DoTriggerExit2D" }) {
                 var target = typeof(Trigger2dEvent).GetMethod(method, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                     ?? throw new MissingMethodException(typeof(Trigger2dEvent).FullName, method);
@@ -60,9 +82,14 @@ internal static class SharedEnemyTargeting {
         } catch { Unregister(); throw; }
     }
 
+    private static Transform SightTarget(Transform original, LineOfSightDetector detector) {
+        var target = Target(detector.gameObject);
+        return target != null ? target.transform : original;
+    }
+
     private static string PlayerTag(string original, Trigger2dEvent action, Collider2D collider) {
         if (action.collideTag.Value != "Player" || collider == null || collider.gameObject.layer != 9 ||
-            !Allows(action.Fsm?.GameObject)) return original;
+            Authority(action.Fsm?.GameObject, EnemyPerception.Detect) == null) return original;
         var id = CoopContext.AttackSourcePlayer?.Invoke(collider.gameObject) ?? -1;
         // Match the player's body, never their spells, attacks or a spectator.
         return id >= 0 && CoopContext.BossTargetObject?.Invoke(id) == collider.gameObject ? "Player" : original;
@@ -77,7 +104,7 @@ internal static class SharedEnemyTargeting {
 
 internal sealed class RemoteEnemyActivationRegion : MonoBehaviour {
     private void OnTriggerEnter2D(Collider2D other) {
-        if (other == null || !SharedEnemyTargeting.Allows(other.gameObject)) return;
+        if (other == null || !SharedEnemyTargeting.CanActivate(other.gameObject)) return;
         var id = CoopContext.AttackSourcePlayer?.Invoke(gameObject) ?? -1;
         if (id < 0 || CoopContext.BossTargetObject?.Invoke(id) != transform.parent.gameObject) return;
         var source = SharedEnemyTargeting.NativeRegion;

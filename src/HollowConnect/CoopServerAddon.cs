@@ -41,9 +41,9 @@ public sealed partial class CoopServerAddon : ServerAddon {
     private LinkedRestCount linkedRestCount;
     private string linkedRestStatus = "";
     private readonly HashSet<string> linkedMaskReceipts = new HashSet<string>(StringComparer.Ordinal);
-    private bool bossHealthScaling;
+    private int healthScalingFlags;
     private bool flexibleBossTargeting;
-    private float bossExtraHealth, bossHealthDecay;
+    private float bossExtraHealth, ordinaryExtraHealth;
     private uint progressAuditSerial;
     private double nextRoster, nextLedgerSync;
     private static double Now => (DateTime.UtcNow - new DateTime(2020, 1, 1)).TotalSeconds;
@@ -91,12 +91,12 @@ public sealed partial class CoopServerAddon : ServerAddon {
             party.RescueLimit = Math.Max(0, Math.Min(999, CoopMod.Settings.RescueLimit));
             party.SpectateAfterExhaustion = linkedHealth ? false : CoopMod.Settings.SpectateAfterExhaustion;
             entryProtection = CoopMod.Settings.EntryProtection;
-            bossHealthScaling = CoopMod.Settings.BossHealthScaling;
+            healthScalingFlags = Message.ScalingFlags(CoopMod.Settings.BossHealthScaling, CoopMod.Settings.OrdinaryEnemyHealthScaling);
             damageRankingEnabled = CoopMod.Settings.BossDamageRanking;
             ResetDamageRankings();
             flexibleBossTargeting = CoopMod.Settings.BossTargetingMode == 1;
             bossExtraHealth = BossHealthParameterRow.Normalize(CoopMod.Settings.BossExtraHealthPerPlayer);
-            bossHealthDecay = bossExtraHealth;
+            ordinaryExtraHealth = BossHealthParameterRow.Normalize(CoopMod.Settings.OrdinaryExtraHealthPerPlayer);
             CoopContext.Epoch = 0; CoopContext.Resetting = false;
             var manager = (ServerManager)api.ServerManager;
             manager.InternalServerSettings.IsPvpEnabled = false;
@@ -219,9 +219,9 @@ public sealed partial class CoopServerAddon : ServerAddon {
         if (m.Kind == Kind.Hello) {
             var newlyJoined = !party.Members.ContainsKey(id);
             party.Join(id, player.Username);
-            Send(id, new Message { Kind = Kind.Welcome, Id = id, Name = player.Username, X = bossExtraHealth, Y = bossHealthDecay,
+            Send(id, new Message { Kind = Kind.Welcome, Id = id, Name = player.Username, X = bossExtraHealth, Y = ordinaryExtraHealth,
                 Aux = (uint)party.RescueLimit,
-                Value = (shared ? 1 : 0) | (rescue ? 2 : 0) | (warp ? 4 : 0) | (entryProtection ? 8 : 0) | (charms ? 0 : 16) | (bossVictoryRescue ? 0 : 32) | (bossHealthScaling ? 64 : 0) | (party.SpectateAfterExhaustion ? 128 : 0) | (flexibleBossTargeting ? 256 : 0) | (damageRankingEnabled ? 512 : 0) | (linkedHealth ? 1024 : 0) | (linkedSteelEnded ? 2048 : 0),
+                Value = (shared ? 1 : 0) | (rescue ? 2 : 0) | (warp ? 4 : 0) | (entryProtection ? 8 : 0) | (charms ? 0 : 16) | (bossVictoryRescue ? 0 : 32) | healthScalingFlags | (party.SpectateAfterExhaustion ? 128 : 0) | (flexibleBossTargeting ? 256 : 0) | (damageRankingEnabled ? 512 : 0) | (linkedHealth ? 1024 : 0) | (linkedSteelEnded ? 2048 : 0),
                 LinkedBonusMasks = linkedHealthBonusMasks, LinkedHealth = linkedPool.Health, LinkedMaxHealth = linkedPool.MaxHealth, LinkedRevision = linkedPool.Revision });
             SendRescueStatus(party.Members[id]);
             if (linkedHealth) { linkedPool.Join(id); linkedRest.Join(id); SendLinkedHealth(id); }

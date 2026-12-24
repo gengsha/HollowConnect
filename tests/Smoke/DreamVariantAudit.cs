@@ -41,7 +41,8 @@ public sealed partial class ProgressProbe {
         var pd = PlayerData.instance;
         var defeated = new[] { "falseKnightDreamDefeated", "mageLordDreamDefeated", "infectedKnightDreamDefeated", "whiteDefenderDefeated", "greyPrinceDefeated" };
         var collected = new[] { "falseKnightOrbsCollected", "mageLordOrbsCollected", "infectedKnightOrbsCollected", "whiteDefenderOrbsCollected", "greyPrinceOrbsCollected" };
-        foreach (var key in defeated.Concat(collected)) pd.SetBool(key, !host);
+        // Fresh audit slots must not import unrelated historical essence while combat is in progress.
+        foreach (var key in defeated.Concat(collected)) pd.SetBool(key, !host && DreamAuditMode == null);
         pd.SetInt("whiteDefenderDefeats", host ? 0 : 2); pd.SetInt("greyPrinceDefeats", host ? 0 : 2);
         pd.SetInt("dreamOrbs", host ? 0 : 230);
         pd.SetString("dreamReturnScene", "Town");
@@ -83,6 +84,12 @@ public sealed partial class ProgressProbe {
             pd.SetString("dreamReturnGate", "door_dreamReturn");
         }
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_CHAMPION_LIFECYCLE") == "1") {
+            // The historical-claim case runs after the join audit. Supply
+            // its matching source receipt, not just a mid-session NPC flag.
+            var claimed = !host && !RepeatChampion;
+            pd.SetBool("falseKnightDreamDefeated", claimed);
+            pd.SetBool("falseKnightOrbsCollected", claimed);
+            if (claimed) LocalResourceClaims.TryClaim("essence:falseKnightOrbsCollected", out _);
             // A legitimate story rematch requires the original False Knight
             // to be defeated; otherwise the return room loads the live arena.
             pd.SetBool("killedFalseKnight", true);
@@ -122,6 +129,7 @@ public sealed partial class ProgressProbe {
         }
         Flag(role + ".variant-observed");
         yield return Until(() => Has((host ? "guest" : "host") + ".variant-observed"), "both observed dream schema only");
+        if (RepeatChampion) yield return RepeatChampionFalls();
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_VARIANT_DAMAGE") == "1")
             yield return DreamVariantDamage(scene);
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_CHAMPION_LIFECYCLE") == "1")
@@ -139,6 +147,8 @@ public sealed partial class ProgressProbe {
         var native = Object.FindObjectsOfType<HealthManager>(true).Single(h => h.gameObject.scene.name == scene && h.name == "False Knight Dream");
         var manager = Field<EntityManager>(engine.ClientManager, "_entityManager");
         var entities = Field<System.Collections.Generic.Dictionary<ulong, Entity>>(manager, "_entities");
+        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_CHAMPION_LIFECYCLE") == "1")
+            StartCoroutine(ObserveChampionHazards(entities));
         var matched = EntityRegistry.TryGetEntry(native.gameObject, out var entry);
         var registered = entities.Values.Where(e => e.Object.Host == native.gameObject || e.Object.Client == native.gameObject).ToArray();
         // A registered replica has a separate visible object; the dormant

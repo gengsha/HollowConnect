@@ -244,6 +244,19 @@ internal partial class UiManager : IUiManager {
         };
         
         On.UIManager.UIGoToMainMenu += (orig, self) => {
+            // Cancel on a native slot bypasses the Back button's EventTrigger.
+            // Route both through one exit instead of fading the title in over LAN.
+            if (self == UM && (_confirmJoinSave || HasSaveSelection)) {
+                if (_joinMenuBusy || _saveMenuTransition != null) return;
+                if (self.menuState == MainMenuState.SAVE_PROFILES) {
+                    BackFromSaveMenu();
+                    return;
+                }
+                if (self.menuState == MainMenuState.DYNAMIC_MENU && self.currentDynamicMenu == _joinSaveMenu) {
+                    ResolveJoinSave(false);
+                    return;
+                }
+            }
             orig(self);
 
             RepairTitlePointerTargets();
@@ -540,7 +553,7 @@ internal partial class UiManager : IUiManager {
             yield return UM.ShowMenu(menu);
             // Main-menu sprite fades run independently of CanvasGroup fades.
             // A quick return/open must not leave the large game logo over the page.
-            UM.gameTitle.gameObject.SetActive(false);
+            HideOtherSaveScreens(menu);
             UM.currentDynamicMenu = menu;
             UM.menuState = MainMenuState.DYNAMIC_MENU;
             IH.StartUIInput();
@@ -564,9 +577,11 @@ internal partial class UiManager : IUiManager {
     /// Coroutine to go to the saves menu from the multiplayer menu. Used whenever the user selects to host a server.
     /// </summary>
     private IEnumerator GoToSaveMenu() {
-
-        yield return UM.HideCurrentMenu();
+        // GoToProfileMenu hides its source itself. A separate HideCurrentMenu
+        // would re-enable input between two fades of the same dynamic menu.
+        IH.StopUIInput();
         yield return UM.GoToProfileMenu();
+        HideOtherSaveScreens(null);
         
         var saveProfilesBackBtn = UM.saveProfileControls.gameObject.FindGameObjectInChildren("BackButton");
         if (!saveProfilesBackBtn) {
@@ -580,12 +595,15 @@ internal partial class UiManager : IUiManager {
         _originalBackTriggers = eventTrigger.triggers;
 
         eventTrigger.triggers = [];
-        ChangeBtnTriggers(eventTrigger, () => {
-            FinishSaveSlotSelection(false);
-            
-            UM.StartCoroutine(GoToMultiplayerMenu());
-        });
+        ChangeBtnTriggers(eventTrigger, BackFromSaveMenu);
         _saveMenuTransition = null;
+    }
+
+    private void BackFromSaveMenu() {
+        if (_joinMenuBusy || _connectionMenuBusy || _saveMenuBackTrigger == null || UM.menuState != MainMenuState.SAVE_PROFILES) return;
+        IH.StopUIInput();
+        FinishSaveSlotSelection(false);
+        UM.StartCoroutine(GoToMultiplayerMenu());
     }
 
     /// <summary>

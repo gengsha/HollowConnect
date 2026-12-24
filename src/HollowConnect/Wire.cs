@@ -21,6 +21,10 @@ public static class Wire {
 }
 
 public sealed class Message : IPacketData {
+    internal const int WelcomeBossScaling = 64, WelcomeOrdinaryScaling = 4096;
+    internal static int ScalingFlags(bool boss, bool ordinary) =>
+        (boss ? WelcomeBossScaling : 0) | (ordinary ? WelcomeOrdinaryScaling : 0);
+    internal bool ScalesOrdinaryEnemies => (Value & WelcomeOrdinaryScaling) != 0;
     public Kind Kind;
     public ushort Id, Target;
     public uint Round, Serial, Aux;

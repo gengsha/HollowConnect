@@ -1,6 +1,6 @@
 ﻿param([switch]$Playtest, [string]$PlaytestBuild='', [switch]$RebuildChecksums, [switch]$UserRequestedRelease, [switch]$Unity6HudFix,
     [ValidatePattern('^rc[1-9][0-9]*$')][string]$ReleaseCandidate,
-    [ValidateSet('0.3.2','0.3.3','0.3.4')][string]$ReleaseVersion,
+    [ValidateSet('0.3.2','0.3.3','0.3.4','0.3.5')][string]$ReleaseVersion,
     [ValidatePattern('^\d+\.\d+\.\d+-rc[1-9][0-9]*$')][string]$CandidateVersion, [switch]$SteamModule,
     [ValidateSet('Both','Legacy','Unity6')][string]$GameVersion='Both',
     [ValidateSet('','hit-evasion')][string]$Unity6Revision='',

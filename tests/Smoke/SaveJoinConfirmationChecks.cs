@@ -24,6 +24,43 @@ public sealed partial class JoinProbe {
         Mark("PASS " + label);
     }
 
+    private IEnumerator CheckMenuLayers() {
+        var ui = UIManager.instance;
+        var lan = Field<MenuScreen>(JoinUi, "_connectMenu");
+        bool AtLan() => ui.currentDynamicMenu == lan && ui.menuState == GlobalEnums.MainMenuState.DYNAMIC_MENU && InputHandler.Instance.acceptingInput;
+        yield return Until(() => ui.mainMenuScreen.alpha > .99f && InputHandler.Instance.acceptingInput, "title ready");
+        var button = ui.mainMenuButtons.GetComponentsInChildren<MenuButton>(true).Single(b => b.name == "StartMultiplayerButton");
+        ExecuteEvents.Execute(button.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler);
+        yield return Until(AtLan, "LAN ready");
+        if (host) { engine.ServerManager.Start(29650, false); Flag("server.started"); }
+        else yield return Until(() => Has("server.started"), "server started");
+        Connect();
+        yield return Until(() => runtime.Connected, "connected");
+        yield return CheckSaveJoinCancellation("layers");
+        if (Has(role + ".failed")) yield break;
+        ui.UIGoToPlayModeMenu();
+        yield return Until(() => ui.playModeMenuScreen.gameObject.activeInHierarchy && ui.playModeMenuScreen.screenCanvasGroup.alpha > .99f && InputHandler.Instance.acceptingInput, "native new save modes");
+        ui.StartNewGame(false, false);
+        yield return CheckAndCancelJoinPrompt("mode screen", true);
+        GameManager.instance.LoadGameFromUI(98);
+        yield return CheckAndCancelJoinPrompt("different slot", false);
+        yield return Until(() => EventSystem.current.currentSelectedGameObject != null &&
+            EventSystem.current.currentSelectedGameObject.GetComponent<SaveSlotButton>() != null,
+            "native slot has focus after cancellation", 3);
+        var selected = EventSystem.current.currentSelectedGameObject;
+        Mark("profile cancel target=" + selected.name);
+        ExecuteEvents.Execute(selected, new BaseEventData(EventSystem.current), ExecuteEvents.cancelHandler);
+        yield return new WaitForSecondsRealtime(3);
+        Mark("after cancel state=" + ui.menuState + " title=" + ui.mainMenuScreen.alpha + " LAN=" + lan.screenCanvasGroup.alpha);
+        JoinCheck(AtLan() && !runtime.Connected && !JoinUi.HasSaveSelection && lan.screenCanvasGroup.alpha > .99f &&
+            ui.mainMenuScreen.alpha < .01f && !ui.gameTitle.gameObject.activeInHierarchy && ui.saveProfileScreen.alpha < .01f,
+            "native profile cancel returns only to LAN");
+        Flag(role + ".back");
+        yield return Until(() => Has("host.back") && Has("guest.back"), "both backed out");
+        if (host) engine.ServerManager.Stop();
+        Mark("FINAL PASS menu layers"); Flag(role + ".done");
+    }
+
     private IEnumerator CheckSaveJoinCancellation(string prefix) {
         yield return Until(() => UIManager.instance.menuState == GlobalEnums.MainMenuState.SAVE_PROFILES,
             prefix + " native save selection ready");
@@ -84,6 +121,12 @@ public sealed partial class JoinProbe {
         yield return Until(() => UIManager.instance.menuState == GlobalEnums.MainMenuState.SAVE_PROFILES &&
             !Field<bool>(JoinUi, "_joinMenuBusy"), label + " cancellation returns to native save selection");
         JoinCheck(runtime.Connected, label + " cancellation keeps connection");
+        yield return null;
+        var ui = UIManager.instance;
+        bool Hidden(CanvasGroup group) => !group.gameObject.activeInHierarchy || group.alpha < .01f;
+        JoinCheck(Hidden(ui.mainMenuScreen) && ui.saveProfileScreen.alpha > .99f &&
+            Hidden(JoinMenu.screenCanvasGroup) && Hidden(ui.playModeMenuScreen.screenCanvasGroup) &&
+            Hidden(Field<MenuScreen>(JoinUi, "_connectMenu").screenCanvasGroup), label + " only profiles visible");
     }
 
     private IEnumerator AcceptSaveJoin(string label) {

@@ -53,6 +53,9 @@ Steam 加入失败：{0}	Steam join failed: {0}	Steamの部屋に参加できま
 椅子	Bench	ベンチ
 {0}. {1}（你）   {2} 次	{0}. {1} (you)   {2} downs	{0}. {1}（自分）   {2}回
 {0}. {1}   {2} 次	{0}. {1}   {2} downs	{0}. {1}   {2}回
+动态小怪血量（房主）	Enemy health scaling (host)	人数に応じた雑魚HP（ホスト）
+小怪增血参数（%，房主）	Enemy health factor (%, host)	雑魚HP増加率（%、ホスト）
+默认关闭。按同房人数和下方小怪增血参数计算，最高十倍。仅对联机同步的小怪生效，不计入 Boss 伤害榜。	Off by default. Uses the player count in this room and the enemy factor below, capped at 10×. Only synced enemies are affected. Their damage is excluded from boss rankings.	初期設定はオフ。同じ部屋の人数と下の雑魚HP増加率に応じて最大10倍まで増加します。同期対象の雑魚にのみ適用され、ボスのダメージ順位には含まれません。
 Boss 增血参数（%，房主）	Boss health factor (%, host)	ボスHP増加率（%、ホスト）
 联机中已锁定。请先断开联机；房主还需停止开房，再返回本模组配置修改。	Locked while connected. Disconnect first; the host must also stop hosting before changing these settings.	接続中は変更できません。接続を切り、ホストは部屋も閉じてから設定を変更してください。
 共享血量（Beta，房主）	Shared health (Beta, host)	HP共有（ベータ、ホスト）
@@ -133,6 +136,12 @@ Boss 战	Boss battle	ボス戦
 （无地图坐标）	 (no map position)	（マップ座標なし）
  · 定位更新中	 · Updating location	・位置を更新中
 定位更新中	Updating location	位置を更新中
+共享护符槽	Shared Charm Notch	チャームスロットを共有
+共享面具碎片	Shared Mask Shard	仮面の破片を共有
+共享容器碎片	Shared Vessel Fragment	器の破片を共有
+共享苍白矿石	Shared Pale Ore	蒼白の鉱石を共有
+共享简单钥匙	Shared Simple Key	簡単な鍵を共有
+MapChanger 与 DebugMod 按键冲突，请禁用不兼容的 DebugMod 后重启	MapChanger and DebugMod key bindings conflict. Disable the incompatible DebugMod and restart.	MapChanger と DebugMod のキー設定が競合しています。非対応の DebugMod を無効にして再起動してください。
 共享幼虫	Shared Grub	イモムシを共有
 共享梦境精华	Shared Essence	エッセンスを共有
 共享城市纹章	Shared City Crest	都の紋章を共有

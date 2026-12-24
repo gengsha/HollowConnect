@@ -17,7 +17,7 @@ internal static class AtlasSkinPacks {
     private static readonly HashSet<string> AtlasNames = new(StringComparer.OrdinalIgnoreCase) {
         "Knight.png", "Sprint.png", "Wraiths.png", "VoidSpells.png",
 #if !HOLLOW_UNITY6
-        "Hud.png",
+        "Hud.png", "OrbFull.png",
 #endif
     };
     private static readonly Dictionary<string, Dictionary<string, string>> Packs = new(StringComparer.Ordinal);

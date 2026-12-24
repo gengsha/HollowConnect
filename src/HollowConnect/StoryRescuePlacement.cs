@@ -124,10 +124,13 @@ public sealed partial class CoopRuntime {
         // must not discard a still-safe, confirmed aerial revival point.
         if (Down && rescueAirAnchor && StoryAirSpace(hero, origin))
             return new Vector3(origin.x, origin.y, hero.transform.position.z);
-        bool Accept(Vector2 candidate, float drop, out Vector3 result, Collider2D carriedBy = null) {
+        bool Accept(Vector2 candidate, float drop, out Vector3 result, Collider2D carriedBy = null, bool peerFloor = false) {
             result = default;
-            if (!TryStoryLanding(hero, candidate, drop, true, out var supported, out var support) ||
-                !StoryRescueRoute(hero, origin, supported, carriedBy)) return false;
+            if (!TryStoryLanding(hero, candidate, drop, true, out var supported, out var support)) return false;
+            if (!StoryRescueRoute(hero, origin, supported, carriedBy)) {
+                if (!peerFloor || !rescueHazardDeath || supported.y <= origin.y ||
+                    !StoryCrystalExit(hero, origin, supported, support)) return false;
+            }
             rescueAirAnchor = false;
             rescueSupport = support; rescueSupportLocal = support.transform.InverseTransformPoint(supported);
             result = new Vector3(supported.x, supported.y, hero.transform.position.z);
@@ -165,7 +168,7 @@ public sealed partial class CoopRuntime {
             p.State.Scene == deathScene && Now - p.Seen < 2)
             .OrderBy(p => (new Vector2(p.State.X, p.State.Y) - origin).sqrMagnitude)) {
             var point = new Vector2(peer.State.X, peer.State.Y);
-            if (Vector2.Distance(point, origin) <= 24 && Accept(point, 4, out var teammate)) return teammate;
+            if (Vector2.Distance(point, origin) <= 24 && Accept(point, 4, out var teammate, peerFloor: true)) return teammate;
         }
         // Following a vanished lift blindly could strand the shade above the
         // survivors. Carry only when a living peer is observed on that same
@@ -241,7 +244,30 @@ public sealed partial class CoopRuntime {
         return false;
     }
 
+    // Falling under a conveyor leaves no straight line to a teammate on top.
+    // Only try the two edges of that actual support, never a room-wide search.
+    private bool StoryCrystalExit(HeroController hero, Vector2 origin, Vector2 landing, Collider2D support) {
+        StoryBody(hero, out var size, out var offset);
+        if (!Physics2D.OverlapBoxAll(origin + offset, size, 0).Any(StoryCrystalHazard)) return false;
+        var bounds = support.bounds;
+        foreach (var x in new[] { bounds.min.x - size.x, bounds.max.x + size.x }) {
+            var below = new Vector2(x, bounds.min.y - size.y);
+            var above = new Vector2(x, landing.y);
+            if (below.y > origin.y && Vector2.Distance(origin, above) <= 24 &&
+                StoryRescueRoute(hero, origin, below) && StoryAirRoute(hero, below, above) &&
+                StoryAirRoute(hero, above, landing)) return true;
+        }
+        return false;
+    }
+
+    private static bool StoryCrystalHazard(Collider2D collider) => collider.isTrigger &&
+        (collider.name == "Crystal Hazard" || collider.name.StartsWith("Crystal Hazard (", StringComparison.Ordinal)) &&
+        collider.GetComponents<PlayMakerFSM>().Any(f => f.FsmName == "damages_hero");
+
     private static bool StoryDamage(Collider2D collider) {
+        // Crystal Peak floor traps deal damage through PlayMaker, without
+        // DamageHero. Their trigger overlaps otherwise valid solid terrain.
+        if (StoryCrystalHazard(collider)) return true;
         var damage = collider.GetComponentInParent<DamageHero>();
         // Native terrain spikes and laser traps can also use hazardType 1.
         // Keep them dangerous unless this is an identified combat attack.
@@ -340,6 +366,9 @@ public sealed partial class CoopRuntime {
             foreach (var hit in Physics2D.RaycastAll(ray, Vector2.down, Math.Max(.1f, drop + size.y / 2 - offset.y + .35f))
                 .OrderBy(h => h.distance)) {
                 if (!StorySolid(hit.collider, hero) || StoryDamage(hit.collider) || hit.normal.y < .7f || hit.distance == 0) continue;
+                // Native mine platforms flip their spikes upward on contact.
+                if (hit.collider.name.StartsWith("Mines Platform", StringComparison.Ordinal) &&
+                    hit.collider.GetComponentsInChildren<DamageHero>(true).Any(d => d.name == "Spikes Bottom")) continue;
                 var point = new Vector2(ray.x, hit.point.y + size.y / 2 - offset.y + .07f);
                 if (point.y > target.y + .4f || target.y - point.y > drop || StoryOccupied(hero, point)) continue;
                 if (strike && !StoryStrikeSpace(hero, point) && !StoryAirStrikeSpace(hero, point)) continue;

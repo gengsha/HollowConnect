@@ -146,8 +146,8 @@ internal static class BossGateCompletion {
             Layouts.Remove(pair.Key);
     }
     internal static void Track(ulong id, EntityType type, Scene scene, IList<PlayMakerFSM> fsms) {
-        PruneLayouts();
         if (!BossDefeatSignals.IsBoss(type) && !IsCorpse(type) && !EntityRegistry.IsBossSupport(type)) return;
+        PruneLayouts();
         var layout = new Layout { Scene = scene, Type = type };
         for (var f = 0; f < fsms.Count && f < byte.MaxValue; f++) {
             if (fsms[f] == null) continue;

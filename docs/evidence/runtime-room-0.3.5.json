@@ -1,0 +1,780 @@
+{
+  "excludedAttempts": [
+    {
+      "run": "v035-legacy-a-wave-city",
+      "status": "failed",
+      "reason": "Town readiness timeout after both peers connected, before the native arena trigger. Same case passed with the additional Legacy mods removed. No single mod identified.",
+      "artifacts": [
+        {
+          "name": "host.log",
+          "sha256": "31B2C0A4A8D6E89C489507D32C384A178B60256F058CA17E3A9E8E7F8C70E8CC"
+        },
+        {
+          "name": "guest.log",
+          "sha256": "CF2F5388A739F7FADBD95C687F1129E0959968B88FFC7B94695D054439706119"
+        },
+        {
+          "name": "host-engine.log",
+          "sha256": "919EC24490F0E0C36FC759B3BDC61C6405C7CFB4ACECA72866FC7DD423E5B8DB"
+        },
+        {
+          "name": "guest-engine.log",
+          "sha256": "0FDBE0A3BC850166B57D418F46641EC5350B720B95A15EE6EFAEECBDFD609FF6"
+        },
+        {
+          "name": "host-unity.log",
+          "sha256": "E56B59F3E9FB6D1017304EB8BA51607E7913AA925C65D955D59FA79C372F8748"
+        },
+        {
+          "name": "guest-unity.log",
+          "sha256": "94B68F46E7B7CC15D6DF02E78517F246D293CE7A7B682644E33CB5630988BDEF"
+        }
+      ]
+    },
+    {
+      "run": "v035-legacy-b-connection-menu",
+      "status": "failed",
+      "reason": "Fixture expected the Chinese LAN title but loaded JA. Set initial language to ZH in both isolated copies, retaining localization checks and restoring the original test configs afterwards.",
+      "artifacts": [
+        {
+          "name": "host.log",
+          "sha256": "778C0CFBB30233CD7E8955E05D75396919C81EF2F595CD5D187B385C1535D825"
+        },
+        {
+          "name": "host-guard.log",
+          "sha256": "20EDEE7235C73374A280E83285D7B9BA6C49505D20BB3B1DCCB5550676D2D712"
+        },
+        {
+          "name": "host-unity.log",
+          "sha256": "076669C0CE7A9EF912CF9E893BB49905F67CF763C352FD9354D6499F0912422A"
+        }
+      ]
+    }
+  ],
+  "version": "0.3.5",
+  "date": "2026-12-25",
+  "status": "passed-sampled",
+  "scope": "15 sampled Legacy dual-client checks with the Steam module; Steam uses one account on loopback. Unity6 build and package checks only. No full room matrix.",
+  "fullMatrixRerun": false,
+  "retestOmitted": true,
+  "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+  "profiles": [
+    {
+      "profile": "Legacy",
+      "gameVersion": "1.5.78.11833 Windows / Unity 2020.2.2f1",
+      "vanillaAssemblySha256": "FCC01E0DF1B841A8FAF6B5E39F27030F63204AD02F430B3DEFA262134AE4E8A0",
+      "apiAssemblySha256": "5944411BD93830369390A4B51766EE68C4AB26195B299E25A07B5E7D0E00086D",
+      "fullMatrixRerun": false,
+      "retestOmitted": false,
+      "production": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "E25C9CC9F80BDAC1720648D2C2D3B250F5C3C04EFCE06E94876FFE97E9AFEB1E"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "974DD8680FCB17E829B0CB31D0A21EBD05DE1CCAF08B1A2AC1BBF987E2F9D851"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "8A7B061A4B154567CA29FA291D953F512475EBF9083BB5F5F8E11909E993E5AA"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "B25EC91EFA19AA5E00CAF5F090E8AE3DDC9AEEACF25647C7454512916C8174AA"
+        }
+      ],
+      "runs": [
+        {
+          "case": "tyrant-roar",
+          "run": "v035-legacy-a-tyrant-roar",
+          "status": "passed",
+          "started": "2026-12-24T18:08:10.6392639Z",
+          "ended": "2026-12-24T18:09:37.8659346Z",
+          "mode": "progress",
+          "options": {
+            "DREAM_WARRIORS": "all",
+            "DREAM_LANTERN_OWNER": "guest",
+            "DREAM_SETTLEMENT": "unclaimed",
+            "DREAM_ASSERT": "1",
+            "DREAM_SUMMONER": "host",
+            "DREAM_SCENES": "Dream_02_Mage_Lord",
+            "DREAM_GUEST_HISTORY": "0",
+            "DREAM_VARIANT_SCHEMA": "1",
+            "NETWORK_FAULTS": "0",
+            "DREAM_AUDIT": "roar",
+            "DREAM_VARIANT_SCENE": "Dream_02_Mage_Lord"
+          },
+          "additionalMods": "Legacy compatibility pack",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "6F68D45696120785C50F1A87004E4E3F2F89311212742A4E7DCAED2288361648"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "EFA9A3920B984EBB3B17F1615D126E84EDB224CCCEE41FF626FEE040681376A4"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "AE905CE9608B85448D1C5F8FB9E73C8B9A5A9C07A3FEADBFF672AFCD28E93D23"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "977FBA9813F1281B9E0FDD7B1410A6FF03234CD180940EB2CD70BEA7C41B5455"
+            }
+          ]
+        },
+        {
+          "case": "white-paired",
+          "run": "v035-legacy-a-white-paired",
+          "status": "passed",
+          "started": "2026-12-24T18:09:37.9188282Z",
+          "ended": "2026-12-24T18:10:43.1639231Z",
+          "mode": "progress",
+          "options": {
+            "DREAM_WARRIORS": "all",
+            "DREAM_LANTERN_OWNER": "guest",
+            "DREAM_SETTLEMENT": "unclaimed",
+            "DREAM_ASSERT": "1",
+            "DREAM_SUMMONER": "host",
+            "DREAM_SCENES": "Dream_04_White_Defender",
+            "DREAM_GUEST_HISTORY": "0",
+            "DREAM_VARIANT_SCHEMA": "1",
+            "NETWORK_FAULTS": "0",
+            "DREAM_AUDIT": "paired",
+            "DREAM_VARIANT_SCENE": "Dream_04_White_Defender"
+          },
+          "additionalMods": "Legacy compatibility pack",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "351B93A61C6C4C9E4E4D5885BD0BD61E90A447CBF23AF3B99677CACD77B79176"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "C2F892CC777FCF93477987575A4000A7F77E5321FEAFF6D53EC8FB047C90EAA7"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "E70B047D19CCA15DBFAFB71F75622CA9DA35B59609F7F72335E8498460677D60"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "2620C9D5822F4A16E1BA8E0F3B97047A645B38D23E83C4884BB692396952ACA3"
+            }
+          ]
+        },
+        {
+          "case": "grey-wake",
+          "run": "v035-legacy-a-grey-wake",
+          "status": "passed",
+          "started": "2026-12-24T18:10:43.2005919Z",
+          "ended": "2026-12-24T18:12:05.6311292Z",
+          "mode": "progress",
+          "options": {
+            "DREAM_WARRIORS": "all",
+            "DREAM_LANTERN_OWNER": "guest",
+            "DREAM_SETTLEMENT": "unclaimed",
+            "DREAM_ASSERT": "1",
+            "DREAM_SUMMONER": "host",
+            "DREAM_SCENES": "Dream_Mighty_Zote",
+            "DREAM_GUEST_HISTORY": "0",
+            "DREAM_VARIANT_SCHEMA": "1",
+            "NETWORK_FAULTS": "0",
+            "DREAM_AUDIT": "wake",
+            "DREAM_VARIANT_SCENE": "Dream_Mighty_Zote"
+          },
+          "additionalMods": "Legacy compatibility pack",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "DE4334673310C67BE2A115EAB909123A3180162EBFF0F5D16B187D950C56581C"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "12906CF8E2385C2F07D91B6C56663AB28C003E625B54B60458F8AFC434834E02"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "72B7FA81F192CE0CD19E5DCED7978876F50EA2BF203E77CCC1BF0A235EF7E49A"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "32BA2B76399003F9A2ABD21DA8F53202E76ABD2EF02EE4ED75D6E8AC93B613BC"
+            }
+          ]
+        },
+        {
+          "case": "kin-transfer",
+          "run": "v035-legacy-a-kin-transfer",
+          "status": "passed",
+          "started": "2026-12-24T18:12:05.7610701Z",
+          "ended": "2026-12-24T18:13:23.6644606Z",
+          "mode": "progress",
+          "options": {
+            "DREAM_WARRIORS": "all",
+            "DREAM_LANTERN_OWNER": "guest",
+            "LOST_KIN_LIFECYCLE": "transfer",
+            "DREAM_ASSERT": "1",
+            "DREAM_SUMMONER": "host",
+            "DREAM_SCENES": "Dream_03_Infected_Knight",
+            "DREAM_GUEST_HISTORY": "0",
+            "DREAM_VARIANT_SCHEMA": "1",
+            "NETWORK_FAULTS": "0",
+            "DREAM_VARIANT_SCENE": "Dream_03_Infected_Knight"
+          },
+          "additionalMods": "Legacy compatibility pack",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "9539B479C2F8F684477577CA9B36A27E74959E3025DD386BA01384C7BF2ED7D6"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "B1DED47E0669383207A31F16E05C433D7C3C05FC3D54D7BFAE598982C95AE2B7"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "BF9931BED63B7E94F8336E587D115A349969848290FF65673D941DC640F0AD64"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "3916828C3691671381901A0D81C01970B790845F0742FEEBA024A23F71C547CF"
+            }
+          ]
+        },
+        {
+          "case": "champion-control",
+          "run": "v035-legacy-a-champion-control",
+          "status": "passed",
+          "started": "2026-12-24T18:13:23.7178132Z",
+          "ended": "2026-12-24T18:15:39.7267973Z",
+          "mode": "progress",
+          "options": {
+            "DREAM_WARRIORS": "all",
+            "DREAM_LANTERN_OWNER": "guest",
+            "CHAMPION_LIFECYCLE": "1",
+            "CHAMPION_REPEAT": "1",
+            "DREAM_ASSERT": "1",
+            "DREAM_SUMMONER": "host",
+            "DREAM_SCENES": "Dream_01_False_Knight",
+            "DREAM_GUEST_HISTORY": "0",
+            "DREAM_VARIANT_SCHEMA": "1",
+            "DREAM_VARIANT_DAMAGE": "1",
+            "NETWORK_FAULTS": "0",
+            "DREAM_VARIANT_SCENE": "Dream_01_False_Knight"
+          },
+          "additionalMods": "Legacy compatibility pack",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "0124C042EB4866EF94C0FC0DF93E546513701E5035F2D1A9155AD13C7F21E4C4"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "5D2DF07A86691E96C708574467FED6ED72CC92BCADFB73200A4BD6F20F2D6C54"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "4849E00C7304A966FA6D137ABC5BAB29D2B12D2FC2A90E1A98303093CDE7986E"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "56985089600E4288EB802B5F95FF63A012D1E1B77090710734DEFD9A48E78663"
+            }
+          ]
+        },
+        {
+          "case": "wave-city",
+          "run": "v035-legacy-b-wave-city",
+          "status": "passed",
+          "started": "2026-12-24T18:17:43.1247912Z",
+          "ended": "2026-12-24T18:18:21.5419045Z",
+          "mode": "progress",
+          "options": {
+            "WAVE_SPAWN": "city"
+          },
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "E6D7A00EA807CF457F3A2C0846A2539E7AE914A078D424573AC517EDBB0D9AC1"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "458D359D51BAD9BD7004A73AA6C3B4A231AFBF3064459C6234B8FE2E378B42AE"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "1C25872E6B2F603D9A49AE0306AA43B87B104AFDF3CB6A5DB5CCED76F4250B35"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "1E190671B40DB92687F8493155CB266BB34C8760E80C83642ED055930D0B8B03"
+            }
+          ]
+        },
+        {
+          "case": "enemy-range",
+          "run": "v035-legacy-b-enemy-range",
+          "status": "passed",
+          "started": "2026-12-24T18:18:21.5803596Z",
+          "ended": "2026-12-24T18:19:05.2767560Z",
+          "mode": "coverage",
+          "options": {
+            "CRYSTAL_SCENE": "Crossroads_04",
+            "CRYSTAL_RANGE": "verify",
+            "COVERAGE_AUTHORITY": "host"
+          },
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "5F8479466D828342FD03EC1C87ED4BBEB3A60CF5C296DD83637DA3A4165AD61A"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "5257CE82E9C442DCAE0736A4F5780611E4A4F6E57DBD8C75A0A08606BC6F0AAD"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "CBC65943459C601B0FEC9EEE95FA3D6039A4CA7C8159951292EF5065AD7DB472"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "BD2C8E4D000F393C94D3C998D7152CFF53C98D8BCECB91C07C32D664D33272C4"
+            }
+          ]
+        },
+        {
+          "case": "shade-soul",
+          "run": "v035-legacy-b-shade-soul",
+          "status": "passed",
+          "started": "2026-12-24T18:19:05.3137177Z",
+          "ended": "2026-12-24T18:20:26.1105969Z",
+          "mode": "progress",
+          "options": {
+            "BLACKWAVE_FIRST": "guest",
+            "BLACKWAVE_TRIGGER": "host",
+            "SHADE_MISS_WAKE": "1",
+            "KEY_ESSENCE": "shade-soul",
+            "SHADE_KEY_READY": "1"
+          },
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "53885747ED97FB967635E57A3BF8A316D9237CB01490263246A35EE492DA1398"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "42D0E29A8E5EFF585EA88D6466443ACF9308EE49C066A8C2E3411BA9D20F5ECE"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "A3629B39EEE1121545206953CE5388AA635A8EE819B9888E41BAF0F55CC2BA2F"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "866590A0FFF0F56F619439A3CB19F9921967B19793CBB5C71C356E41ED3A5701"
+            }
+          ]
+        },
+        {
+          "case": "resources",
+          "run": "v035-legacy-b-resources",
+          "status": "passed",
+          "started": "2026-12-24T18:20:26.1444365Z",
+          "ended": "2026-12-24T18:22:57.7851206Z",
+          "mode": "progress",
+          "options": {
+            "RESOURCE_CHECK": "1"
+          },
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "F05A31460494AB3057DCB344AA6B59AC9FE005E9774260EED4F1B26E314F46A1"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "5147693DAE6E22BE227E0D45C8C9BF79C449080327B78493441623DC2EC84507"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "EDE7765E8DE0C5126BA6211933812929579B33D8704193EF000B6FCF487C5818"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "B7EB7ED3CBF0F136F2EFCE8AA8DEEC20229DD6EA3E4CADC036C622DA370C6DA8"
+            }
+          ]
+        },
+        {
+          "case": "final-rescue-013",
+          "run": "v035-legacy-b-final-rescue-013",
+          "status": "passed",
+          "started": "2026-12-24T18:22:57.8297955Z",
+          "ended": "2026-12-24T18:23:46.5566621Z",
+          "mode": "rescue",
+          "options": {},
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "ADB5B46FA6E92183F54B3CEB573A0D10FE2FB9C78E523BFBED1EAD5F353272E0"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "280438222E3B48FA6CF86B89A2203A84EF0423677C4B4BFDA1F5235AF8FE545C"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "A1817223936E8F3C7F59C9F15ED224BB5123DD27F0A2EECA31E7B960310FB706"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "EB71963F98CB6A2DA8C3F8F319E77CCDB59C4CEAB14B02098CB7B382030046DE"
+            }
+          ]
+        },
+        {
+          "case": "final-death-story-013",
+          "run": "v035-legacy-b-final-death-story-013",
+          "status": "passed",
+          "started": "2026-12-24T18:23:46.5900661Z",
+          "ended": "2026-12-24T18:24:46.1846571Z",
+          "mode": "death",
+          "options": {},
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "1D0BF142B138B88E9642188F371CC9748EDA61275196A0C466F9FE47E04806F3"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "B7E9E2F4F7D2CE6F8DD9C4D3067ABAD26EA9ECB2C129FC86B17154E01C141BF4"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "C6E75A4E4781BF8D255DBF48F03C653F12A77142AFE80F26686B10214FF8B454"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "4D3A880D1A74997C6C460C431E21E870AE199E2238D7D6EC1BC6A098A06F3FD3"
+            }
+          ]
+        },
+        {
+          "case": "final-join-013",
+          "run": "v035-legacy-b-final-join-013",
+          "status": "passed",
+          "started": "2026-12-24T18:24:46.2120685Z",
+          "ended": "2026-12-24T18:27:21.2083355Z",
+          "mode": "join",
+          "options": {},
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "9FD4F8B54940AF232B71F0F27A32349EFDD1F92D9F55DFA242EF1B3C4A2C8145"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "0BE2ABC5E878BF497B099E1E6F486636602E2DE79E4C2CF63A3C238B921BF174"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "B237551E71827CAAA0A4E0F837CD1562969C9A94B025753BC086BFBD6D0B3D5B"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "113D353362B60EB3DB6D8D8E1AA14C427FCC1805613935D10D980F8BCA046C68"
+            }
+          ]
+        },
+        {
+          "case": "final-grimm-guest-013",
+          "run": "v035-legacy-b-final-grimm-guest-013",
+          "status": "passed",
+          "started": "2026-12-24T18:27:21.2350255Z",
+          "ended": "2026-12-24T18:29:02.3812462Z",
+          "mode": "grimm-motion",
+          "options": {
+            "GRIMM_ENTRY_DELAY": "3",
+            "GRIMM_SCENE": "GG_Grimm",
+            "GRIMM_AUTHORITY": "guest"
+          },
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "EF5F322A2DC758C7D85C11DB28E585C193DFACF51F3F5E7127E57AE7206829F4"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "5FDD4DE23BA28012821CE73A199ABE30ABDEEB3F5F43F388F06A9B0C8F3B1122"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "5F8EEB9A351A8F55C1DFA238FCBB1F762161972139D73FA0F5D4FAC11F9C0AE7"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "B89AD79FB9CD71C4EC33044D854DDBAC4D8BA6E4CE6FE94F1F80BC13CE09196F"
+            }
+          ]
+        },
+        {
+          "case": "connection-menu",
+          "run": "v035-legacy-c-connection-menu",
+          "status": "passed",
+          "started": "2026-12-24T18:30:21.9216025Z",
+          "ended": "2026-12-24T18:30:55.2613273Z",
+          "mode": "connection-menu",
+          "options": {
+            "RENDERED_TEST": "1"
+          },
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "7FC9CC706EDB7A63A862EFC0DA1031240AFA9AAF696DCDEE94B99C8178F43723"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "9D699BAAA327B70C5A63FDEE7743CBBF4449FCCB1470C49434B8DDE982B76DC5"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "47CBC52DC60230B9CDE49ED22E63539DD4792FC6C74E3CA08C12EE91BE4F728E"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "62CEAFAB706B01708B9A0C81D5A297A37F2090B5C6D23D0514E1E512999EE45F"
+            }
+          ]
+        },
+        {
+          "case": "steam-native",
+          "run": "v035-legacy-c-steam-native",
+          "status": "passed",
+          "started": "2026-12-24T18:30:55.3206693Z",
+          "ended": "2026-12-24T18:31:39.3778756Z",
+          "mode": "steam-native",
+          "options": {
+            "STEAM_NATIVE_MENU": "1"
+          },
+          "additionalMods": "None",
+          "probeSha256": "D3C3BF5923A3BD015FD1959FEB6EAF54CB96818E21E73B5D2FF1829626275FCB",
+          "strictLogs": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "CDE5B98F032201AB80E04F45580566F97E2D7B912B28EC331DD83408CBF20A73"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "9F0C83D644C64E7A4D52D1ED343E9F8E591A8DEEAE1457DC020E05B5F90DC4EA"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "1586FD3EFBA9FACC73973DE7DD9FF6716E3D92D370CD418AB29EF9915D064244"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "3D93FE0FA8B851C607936FFAB023A929D35EBC0E9FFC0B9C7A2300815315AFA2"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "20B5FC55AEF913960930AC74D9C4928C871F3BE7B96687145D5D605F4D3DC214"
+            }
+          ]
+        }
+      ],
+      "waivedRuns": []
+    },
+    {
+      "profile": "Unity6",
+      "gameVersion": "1.5.12620 Windows / Unity 6000.0.61f1",
+      "vanillaAssemblySha256": "E9048EF6A633970F735E01EC166D3959F610EAEA7A88D827D48D67B1E5FB87BD",
+      "apiAssemblySha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46",
+      "fullMatrixRerun": false,
+      "retestOmitted": true,
+      "production": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "469D82DF1ACE847190B78B7D7E7AA0F74177E4A0359648A1054131D1FB54B060"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "48E278C9776E77AA360F846B4DFC637298D0D3A88D60377AEB7736014F27786B"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "3E0C51D1EF456E1825FF28A82AFAA3197A57537BB9DB16FC4D1753F8D99D797E"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "FA7E32B1DF7D701F368ACFCF5ABB368ED8C51EC0B0B28DC088A383A429260530"
+        }
+      ],
+      "runs": [],
+      "waivedRuns": []
+    }
+  ]
+}

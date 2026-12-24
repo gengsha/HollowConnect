@@ -57,6 +57,26 @@ public sealed partial class ProgressProbe {
                 "complete Kingsoul retains five-notch cost and personal equipment choice");
         } else {
             yield return Until(() => pd.GetInt("royalCharmState") == 4, "Void Heart progression received over UDP", 6);
+            if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_CHARM_CHANGER") is string endpoint &&
+                (endpoint == "both" || endpoint == role)) {
+                var mod = Modding.ModHooks.GetMod("CharmChanger", onlyEnabled: true);
+                var settings = mod?.GetType().GetProperty("LS")?.GetValue(null);
+                ResourceCheck(settings != null, "CharmChanger loaded with local settings");
+                var cost = host ? 2 : 3;
+                settings.GetType().GetField("charm36NotchCost").SetValue(settings, cost);
+                settings.GetType().GetField("charm" + other + "NotchCost").SetValue(settings, 2);
+                GameManager.instance.CalculateNotchesUsed();
+                pd.CalculateNotchesUsed(); GameManager.instance.RefreshOvercharm();
+                ResourceCheck(pd.GetInt("charmCost_36") == cost, "CharmChanger applied local cost via GameManager");
+                yield return new WaitForSecondsRealtime(3);
+                Mark("CHARMCHANGER cost=" + pd.GetInt("charmCost_36") + " used=" + pd.charmSlotsFilled);
+                ResourceCheck(pd.GetInt("charmCost_36") == cost && pd.GetInt("charmCost_" + other) == 2 &&
+                    pd.charmSlotsFilled == cost + 2 && pd.overcharmed == (cost + 2 > 4) &&
+                    pd.equippedCharms.SequenceEqual(equippedBefore), "local custom costs and overcharm survive reconciliation");
+                yield return ResourceBarrier("royal-zero-cost");
+                yield return ResourceBarrier("royal-complete");
+                yield break;
+            }
             yield return Until(() => pd.GetInt("charmCost_36") == 0, "Void Heart costs zero notches including an already-corrupted save", 4);
             ResourceCheck(pd.GetInt("charmSlotsFilled") == pd.GetInt("charmCost_" + other) && !pd.GetBool("overcharmed"),
                 "Void Heart repair recalculates occupied notches and removes false overcharm");

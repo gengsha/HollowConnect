@@ -46,10 +46,10 @@ internal class HealthManagerComponent : EntityComponent {
     private float _nextSnapshot;
     private float _nextDamageEncounter;
     private readonly BossDamageBudget _damageBudget = new();
-    private int ScaleBossDamage(int damage) {
+    private int ScaleDamage(int damage, System.Func<double> multiplier) {
         if (IsControlled || CoopContext.Resetting || _dead || _healthManager.Host == null || _healthManager.Host.hp <= 0 ||
             _healthManager.Host.isDead) return damage;
-        return _damageBudget.Scale(damage, CoopContext.BossHealthMultiplier?.Invoke() ?? 1);
+        return _damageBudget.Scale(damage, multiplier?.Invoke() ?? 1);
     }
 
     public HealthManagerComponent(NetClient netClient, ulong entityId,
@@ -62,8 +62,15 @@ internal class HealthManagerComponent : EntityComponent {
         EntityHooks.WatchHealth(healthManager.Host, healthManager.Client, OnDie, OnExtraDamage);
         if (BossDefeatSignals.IsBoss(entityType) || entityType is EntityType.FalseKnightHead or EntityType.BroodingMawlekHead)
             BossDamageScaling.Watch(healthManager.Host, ScaleBossDamage, ObserveDamage);
+        else if (BossHealthScale.IsOrdinaryEnemy(entityType))
+            BossDamageScaling.Watch(healthManager.Host, ScaleOrdinaryDamage, null);
         MonoBehaviourUtil.Instance.OnUpdateEvent += OnUpdate;
     }
+
+    // Check the Welcome rule at hit time, including entities created before
+    // the handshake. Ordinary hits never feed the boss ranking observer.
+    private int ScaleBossDamage(int damage) => ScaleDamage(damage, CoopContext.BossHealthMultiplier);
+    private int ScaleOrdinaryDamage(int damage) => ScaleDamage(damage, CoopContext.OrdinaryHealthMultiplier);
 
     private void ObserveDamage(int damage, GameObject source) {
         if (!IsControlled && !CoopContext.Resetting && !_dead && _healthManager.Host != null && !_healthManager.Host.isDead)

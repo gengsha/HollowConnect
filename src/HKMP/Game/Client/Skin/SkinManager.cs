@@ -93,6 +93,9 @@ internal class SkinManager {
         var hero = HeroController.instance;
         if (hero == null) return;
         if (_atlasHero != hero) {
+#if !HOLLOW_UNITY6
+            _localAtlases?.RestoreSoulOrb();
+#endif
             _atlasHero = hero;
             _localAtlases = null;
         }

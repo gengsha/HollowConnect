@@ -4,6 +4,12 @@ using HollowConnect.Localization;
 
 internal static class LocalizationTests {
     internal static void Register(Action<string, Action> test) {
+        test("resource fallback and input conflict notices have English and Japanese labels", () => {
+            foreach (var key in new[] { "共享护符槽", "共享面具碎片", "共享容器碎片", "共享苍白矿石", "共享简单钥匙", "共享梦境精华", "共享幼虫",
+                "共享城市纹章", "共享典雅的钥匙", "共享爱之钥", "共享店主的钥匙", "MapChanger 与 DebugMod 按键冲突，请禁用不兼容的 DebugMod 后重启" }) {
+                if (Translation.Get(key, "EN") == key || Translation.Get(key, "JA") == key) throw new Exception("Untranslated: " + key);
+            }
+        });
         test("localization follows supported codes with English fallback", () => {
             Equal(Translation.Get("局域网联机", "zh-CN"), "局域网联机");
             Equal(Translation.Get("局域网联机", "EN"), "LAN multiplayer");
