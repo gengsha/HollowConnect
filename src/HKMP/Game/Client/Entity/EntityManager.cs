@@ -451,6 +451,7 @@ internal class EntityManager {
         if (!IsSceneHostDetermined) return;
         // Native spawns must be observed each frame; batching them every
         // 100 ms delayed attacks and rebuilt a whole burst in a single frame.
+        DreamArena.Tick();
         CombatSpawns.Flush();
         if (Time.unscaledTime < nextRetry && !budgetDeferred) return;
         var retryReferences = Time.unscaledTime >= nextRetry;
@@ -525,6 +526,7 @@ internal class EntityManager {
     /// Clears all the registered entities, and resets static components.
     /// </summary>
     private void ClearEntities(bool sceneChanged=false) {
+        DreamArena.Clear();
         clearing = true;
         var previous = _entities.Values.ToArray();
         // Disconnect can leave the native scene loaded. Return its latest

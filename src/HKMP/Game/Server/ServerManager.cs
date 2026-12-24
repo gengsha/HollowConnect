@@ -901,7 +901,10 @@ internal abstract class ServerManager : IServerManager {
             _entityData[serverEntityKey] = entityData;
         }
         
-        Logger.Info($"Received EntitySpawn from {id}, with entity {entitySpawn.Id}, {entitySpawn.SpawningType}, {entitySpawn.SpawnedType}");
+        // Falling barrels and shockwaves arrive in bursts. Do not format and
+        // synchronously log one line per hazard while holding worldLock.
+        if (entitySpawn.SpawnedType != Hkmp.Game.Client.Entity.EntityType.DynamicHazard)
+            Logger.Info($"Received EntitySpawn from {id}, with entity {entitySpawn.Id}, {entitySpawn.SpawningType}, {entitySpawn.SpawnedType}");
 
         if (entityData.Retired) return;
         entityData.Spawned = true;

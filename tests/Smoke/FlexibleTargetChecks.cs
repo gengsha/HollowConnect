@@ -29,9 +29,9 @@ public sealed partial class RescueProbe {
         Check(!CoopMod.RoomSettingsLocked, "room configuration is editable before hosting or connecting");
         flexibleMenu = CoopMod.Instance.GetMenuScreen(null, null);
         var rows = flexibleMenu.GetComponentsInChildren<CoopMenuLockRow>(true);
-        // The two numeric fields own their lock state, and the local status row
+        // The numeric fields own their lock state, and the local status row
         // is locked only by shared health. Check the room pickers by identity.
-        var expected = originalRoomEntries.Select(e => e.Name).Where(name => name != BossHealthParameterRow.OptionName && name != LinkedHealthBonusRow.OptionName);
+        var expected = originalRoomEntries.Select(e => e.Name).Where(name => !BossHealthParameterRow.IsParameter(name) && name != LinkedHealthBonusRow.OptionName);
         var actual = rows.Select(row => row.name).Where(name => name != CoopMod.TeammateStatusOptionName);
         Check(new HashSet<string>(actual).SetEquals(expected) && actual.Count() >= 9,
             "every room picker has a lockable native menu row");

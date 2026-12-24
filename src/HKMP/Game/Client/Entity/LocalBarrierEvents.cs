@@ -22,6 +22,9 @@ internal static class LocalBarrierEvents {
     internal static bool PrivateTarget(GameObject receiver) => EntityRegistry.IsLocalOnlyBarrier(receiver) ||
         CoopContext.LocalWorldOnly && receiver != null && EntityReferences.Owner(receiver) == null;
     internal static bool Ignore(HutongGames.PlayMaker.Fsm receiver, string signal) {
+        if (signal == "ROAR ENTER" && replayDepth != 0 && DreamEntrance.SkipRemoteRoar(replaySource, receiver)) return true;
+        if (DreamArena.Defer(receiver, signal)) return true;
+        if (signal == "MLORD CAGE DOWN" && Component.ChallengePromptComponent.DeferCage(receiver)) return true;
         if (IgnoreLateMawlekGate(receiver, signal)) { deferredMawlekGateCloses++; return true; }
         return replayDepth != 0 && !AllowsPresentation(receiver, signal) && !AllowsBattleStart(receiver, signal) && !AllowsBattleCompletion(receiver, signal) && !BossGateCompletion.Allows(receiver, signal) &&
             (EntityRegistry.IsLocalOnlyBarrier(receiver.GameObject) || privateWorldDepth != 0 && PrivateTarget(receiver.GameObject));
@@ -67,7 +70,6 @@ internal static class LocalBarrierEvents {
     private static bool AllowsPresentation(HutongGames.PlayMaker.Fsm receiver, string signal) {
         var go = receiver.GameObject;
         if (go == null || EntityReferences.Owner(go) != null) return false;
-        if (Component.ChallengePromptComponent.AllowsLocalCage(receiver, signal, replaySource)) return true;
         if (ColosseumEntrance.AllowsOpen(receiver, signal)) return true;
         if (signal == "ZOTE ROAR START" && go.name == "Grey Prince Title") return true;
         // The replicated boss starts combat, so each player's native intro

@@ -10,6 +10,8 @@ public sealed partial class CoopRuntime {
             case CoopMod.SharedHealthOptionName: return Toggle(linkedHealthMode);
             case LinkedHealthBonusRow.OptionName: return LinkedHealthBonusRow.Format(linkedHealthBonusMasks);
             case "动态 Boss 血量（房主）": return Toggle(bossHealthScaling);
+            case CoopMod.OrdinaryHealthOptionName: return Toggle(Hkmp.CoopContext.ScaleOrdinaryEnemies);
+            case BossHealthParameterRow.OrdinaryOptionName: return BossHealthParameterRow.Format(ordinaryExtraHealth);
             case BossHealthParameterRow.OptionName: return BossHealthParameterRow.Format(bossExtraHealth);
             case "Boss 伤害占比榜（房主）": return Toggle(damageRankingEnabled);
             case "Boss 索敌模式（房主）": return flexibleBossTargeting ? "灵活" : "原版";

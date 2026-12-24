@@ -23,7 +23,7 @@ public sealed partial class BossProbe {
     private void ConfigureDisplayMenuChecks() {
         CoopMod.Settings = new Settings { ShareProgress = false };
         var defaults = JsonConvert.DeserializeObject<Settings>("{}");
-        Check(defaults.OtherPlayerOpacity == 1 && defaults.ColoredPlayerNames && !defaults.BossHealthScaling,
+        Check(defaults.OtherPlayerOpacity == 1 && defaults.ColoredPlayerNames && !defaults.BossHealthScaling && !defaults.OrdinaryEnemyHealthScaling,
             "missing JSON settings default to opaque, colored names and no boss scaling");
         CoopMod.Settings.OtherPlayerOpacity = .45f;
         var custom = DisplayOption("队友透明度（本机）");
@@ -42,9 +42,20 @@ public sealed partial class BossProbe {
                 "invalid health input preserves current value " + invalid);
         Check(BossHealthParameterRow.TrySave("0") && BossHealthParameterRow.TrySave("400"), "health parameter input supports both limits");
         BossHealthParameterRow.TrySave(host ? "80" : "200");
+        const string enemy = BossHealthParameterRow.OrdinaryOptionName;
+        Check(BossHealthParameterRow.TrySave(host ? "20" : "150", enemy), "ordinary factor can be edited with boss scaling off");
+        foreach (var invalid in new[] { "-1", "401", "NaN", "Infinity", "abc" })
+            Check(!BossHealthParameterRow.TrySave(invalid, enemy), "invalid ordinary input rejected: " + invalid);
         var roundtrip = JsonConvert.DeserializeObject<Settings>(JsonConvert.SerializeObject(CoopMod.Instance.OnSaveGlobal()));
-        Check(Math.Abs(roundtrip.BossExtraHealthPerPlayer - (host ? .8f : 2)) < .00001, "single health parameter survives JSON roundtrip");
+        Check(Math.Abs(roundtrip.BossExtraHealthPerPlayer - (host ? .8f : 2)) < .00001 &&
+            Math.Abs(roundtrip.OrdinaryExtraHealthPerPlayer - (host ? .2f : 1.5f)) < .00001, "separate health parameters survive JSON roundtrip");
+        var ordinary = DisplayOption(CoopMod.OrdinaryHealthOptionName);
+        ordinary.Saver(1);
+        Check(ordinary.Loader() == 1 && boss.Loader() == 0 && !CoopMod.OptionLocked(ordinary.Name), "ordinary scaling works without boss scaling");
+        boss.Saver(1); boss.Saver(0);
+        Check(ordinary.Loader() == 1, "disabling boss scaling preserves ordinary scaling");
         boss.Saver(host ? 1 : 0);
+        ordinary.Saver(host ? 1 : 0);
     }
 
     private IEnumerator DisplayMenuChecks() {
@@ -68,8 +79,20 @@ public sealed partial class BossProbe {
         var parameterMenu = CoopMod.Instance.GetMenuScreen(null, null);
         parameterMenu.gameObject.SetActive(true);
         yield return null;
-        var input = parameterMenu.GetComponentInChildren<BossHealthParameterRow>(true).GetComponentInChildren<InputField>(true);
+        InputField Parameter(string name) => parameterMenu.GetComponentsInChildren<BossHealthParameterRow>(true)
+            .Single(row => row.name == name).GetComponentInChildren<InputField>(true);
+        var input = Parameter(BossHealthParameterRow.OptionName);
+        var ordinaryInput = Parameter(BossHealthParameterRow.OrdinaryOptionName);
+        Check(ordinaryInput.readOnly && ordinaryInput.text == "20" && Math.Abs(runtime.CurrentOrdinaryHealthMultiplier() - 1.2) < .00001,
+            "both clients use the host ordinary factor independent of the boss factor");
+        ordinaryInput.onEndEdit.Invoke("99");
+        Check(ordinaryInput.text == "20" && CoopMod.Settings.OrdinaryExtraHealthPerPlayer == (host ? .2f : 1.5f),
+            "locked ordinary input preserves local preset and host rule");
         Check(input.readOnly && input.text == "80", "connected menu displays host parameter read-only on both clients");
+        var ordinaryRow = parameterMenu.GetComponentsInChildren<MenuOptionHorizontal>(true).Single(o => o.name == CoopMod.OrdinaryHealthOptionName);
+        Check(ordinaryRow.optionList.Length == 1 && ordinaryRow.optionList[0].StartsWith("开启") && Hkmp.CoopContext.ScaleOrdinaryEnemies,
+            "locked ordinary health displays the host rule on both endpoints");
+        DisplayOption(CoopMod.OrdinaryHealthOptionName).Saver(host ? 0 : 1);
         var savedParameter = CoopMod.Settings.BossExtraHealthPerPlayer;
         input.onEndEdit.Invoke("25");
         Check(input.text == "80" && CoopMod.Settings.BossExtraHealthPerPlayer == savedParameter,
@@ -121,7 +144,7 @@ public sealed partial class BossProbe {
         Check(!remote.GetComponent<Hkmp.Animation.RemoteVisualOpacity>().enabled,
             "restoring opaque disables tint updates again");
         var roundtrip = JsonConvert.DeserializeObject<Settings>(JsonConvert.SerializeObject(CoopMod.Instance.OnSaveGlobal()));
-        Check(roundtrip.OtherPlayerOpacity == 1 && roundtrip.ColoredPlayerNames && roundtrip.BossHealthScaling == host,
+        Check(roundtrip.OtherPlayerOpacity == 1 && roundtrip.ColoredPlayerNames && roundtrip.BossHealthScaling == host && roundtrip.OrdinaryEnemyHealthScaling == host,
             "menu choices survive settings serialization without writing personal configuration");
         Flag(role + ".display-complete");
         yield return Until(() => Has((host ? "guest" : "host") + ".display-complete"), "both local display checks complete");

@@ -12,7 +12,10 @@ namespace HollowConnect.Smoke;
 public sealed partial class RescueProbe {
     private IEnumerator StoryBossGateChecks() {
         if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_STORY_GATE_CHECK").StartsWith("mantis")) {
-            yield return MantisStoryGateChecks(); yield break;
+            yield return MantisStoryGateChecks();
+            if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_STORY_GATE_CHECK") == "mantis-respect")
+                yield return MantisRespectChecks();
+            yield break;
         }
         const string room = "Ruins2_03";
         var mode = Environment.GetEnvironmentVariable("HOLLOWCONNECT_STORY_GATE_CHECK");

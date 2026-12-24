@@ -13,10 +13,14 @@ namespace Hkmp.Game.Client.Entity;
 internal static class SpawnDescriptor {
     private static readonly Dictionary<Type, FieldInfo[]> PrefabFields = new();
     private static readonly Dictionary<(string, EntityType), GameObject> ResourcePrefabs = new();
+    // A pooled attack without an FSM action otherwise searches the entire
+    // boss FSM graph for every spurt. Bind only unique, immutable assets to
+    // their exact static source for this room, never mutable scene instances.
+    private static readonly Dictionary<(ulong, string), GameObject> HazardPrefabs = new();
     private static GameObject[] resourceCandidates;
     private static int resourceFrame = -1;
     internal static void Clear() {
-        ResourcePrefabs.Clear(); resourceCandidates = null; resourceFrame = -1;
+        HazardPrefabs.Clear(); ResourcePrefabs.Clear(); resourceCandidates = null; resourceFrame = -1;
     }
     private static GameObject[] ResourcesThisFrame() {
         // Missing or ambiguous assets still retry next frame. A burst of
@@ -48,7 +52,11 @@ internal static class SpawnDescriptor {
         var action = state != null && data.ActionIndex >= 0 && data.ActionIndex < state.Actions.Length ? state.Actions[data.ActionIndex] : null;
         bool Match(GameObject p) => p != null && (data.Prefab.Length == 0 || p.name == data.Prefab) &&
             (data.SpawnedType == EntityType.DynamicHazard ? EntityRegistry.IsHazard(p) : EntityRegistry.TryGetSpawnEntry(p, out var entry) && entry.Type == data.SpawnedType);
-        var candidates = Prefabs(action).Where(Match).Distinct().ToArray();
+        var cacheable = action == null && data.SpawnedType == EntityType.DynamicHazard && data.Prefab.Length != 0 &&
+            source.Type is EntityType.FalseKnight or EntityType.FalseKnightBarrels;
+        var keyBySource = (source.Id, data.Prefab);
+        var candidates = cacheable && HazardPrefabs.TryGetValue(keyBySource, out var known) && known != null &&
+            !known.scene.IsValid() && Match(known) ? new[] { known } : Prefabs(action).Where(Match).Distinct().ToArray();
         if (candidates.Length != 1) {
             var fsms = source.Object.Host != null ? source.Object.Host.GetComponentsInChildren<PlayMakerFSM>(true) : Array.Empty<PlayMakerFSM>();
             candidates = fsms.SelectMany(f => f.FsmStates).SelectMany(s => s.Actions).SelectMany(Prefabs).Where(Match).Distinct().ToArray();
@@ -75,6 +83,7 @@ internal static class SpawnDescriptor {
         }
         // Ambiguity is an explicit failure; spawning the wrong hazard is worse.
         if (candidates.Length != 1) return null;
+        if (cacheable && !candidates[0].scene.IsValid()) HazardPrefabs[keyBySource] = candidates[0];
         var staging=new GameObject("HollowConnect spawn staging");staging.SetActive(false);
         var go=UnityEngine.Object.Instantiate(candidates[0],staging.transform,false);
         go.SetActive(false);go.transform.SetParent(null,true);

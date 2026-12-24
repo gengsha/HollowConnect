@@ -56,8 +56,65 @@ public sealed partial class RescueProbe {
         return candidates.OrderBy(p => (p - seed).sqrMagnitude).First();
     }
 
+    private IEnumerator StoryCrystalChecks() {
+        var first = role == (Environment.GetEnvironmentVariable("HOLLOWCONNECT_STORY_RESCUE_AUTHORITY") ?? "host");
+        if (!first) yield return Until(() => Has("mines.first"), "first crystal entrant");
+        yield return RuleEnter("Mines_31");
+        if (first) Flag("mines.first");
+        yield return StoryTogether("mines");
+        var hero = HeroController.instance;
+        var pd = PlayerData.instance;
+        var spikes = Physics2D.OverlapPointAll(new Vector2(184, 30.6f)).Single(c => c.name.StartsWith("Crystal Hazard"));
+        Check(spikes.isTrigger && spikes.GetComponentInParent<DamageHero>() == null &&
+            spikes.GetComponents<PlayMakerFSM>().Any(f => f.FsmName == "damages_hero"), "native FSM crystal floor");
+        var landing = typeof(CoopRuntime).GetMethod("TryStoryLanding", BindingFlags.Instance | BindingFlags.NonPublic);
+        foreach (var target in new[] { new Vector2(184, 32.2f), new Vector2(172.28f, 42.38f) }) {
+            var args = new object[] { hero, target, 4f, false, null, null };
+            Check(!(bool)landing.Invoke(runtime, args), "reject crystal floor and flipping spike platform at " + target);
+        }
+        // Start below the conveyor with no safe trail, as in the reported pit.
+        hero.transform.position = host ? new Vector3(188, 42, 0) : new Vector3(184, 37, 0);
+        hero.GetComponent<Rigidbody2D>().velocity = Vector2.zero;
+        hero.AffectedByGravity(true); Physics2D.SyncTransforms();
+        if (!host) {
+            var serial = runtime.DeathSerial; var quota = runtime.RescuesUsed;
+            pd.SetInt("health", 1); pd.SetInt("healthBlue", 0); pd.SetBool("isInvincible", false);
+            hero.cState.invulnerable = hero.cState.recoiling = hero.takeNoDamage = false;
+            yield return Until(() => runtime.Down, "native crystal death", 8);
+            Log("CRYSTAL ANCHOR " + runtime.DeathPosition + " return=" + Field<bool>(runtime, "giveUpRequested"));
+            Check(runtime.DeathPosition.y > spikes.bounds.max.y && !Field<bool>(runtime, "giveUpRequested") &&
+                Physics2D.RaycastAll(runtime.DeathPosition, Vector2.down, 2, 1 << 8).Any(h => h.collider.name.StartsWith("Conveyor Block")),
+                "shade supported on teammate conveyor above crystal trigger");
+            yield return Until(() => !runtime.Down && !runtime.Returning && hero.acceptingInput && hero.cState.onGround, "crystal rescue", 9);
+            // The belt runs left. Walk against it using normal input, without
+            // freezing physics or extending native revive immunity.
+            using (new MonoMod.RuntimeDetour.Hook(typeof(HeroController).GetMethod("LookForInput", BindingFlags.Instance | BindingFlags.NonPublic),
+                new Action<Action<HeroController>, HeroController>((orig, self) => {
+                    orig(self);
+                    if (self.acceptingInput) self.move_input = self.transform.position.x < 189 ? 1 : 0;
+                })))
+                yield return new WaitForSecondsRealtime(3);
+            hero.move_input = 0;
+            Log($"CRYSTAL RECOVERY {hero.transform.position} hp={pd.health} serial={runtime.DeathSerial} quota={runtime.RescuesUsed}");
+            Check(!runtime.Down && hero.cState.onGround && pd.health == 1 && runtime.DeathSerial == serial + 1 &&
+                runtime.RescuesUsed == quota + 1, "one rescue survives beyond immunity");
+        } else {
+            yield return Until(() => runtime.Peers.Values.Single().Life == Life.Down, "crystal teammate down");
+            var peer = runtime.Peers.Single();
+            var service = Field<ShadeService>(runtime, "shades");
+            yield return Until(() => service.Get(peer.Key) != null, "crystal shade visible");
+            var anchor = service.Get(peer.Key).transform.position;
+            Log("CRYSTAL SHADE " + anchor + " rescuer=" + hero.transform.position);
+            if (anchor.x > hero.transform.position.x) hero.FaceRight(); else hero.FaceLeft();
+            hero.Attack(GlobalEnums.AttackDirection.normal);
+            yield return Until(() => peer.Value.Life == Life.Alive, "native nail crystal rescue", 6);
+        }
+        yield return StoryTogether("crystal-rescued");
+    }
+
     private IEnumerator StoryRescuePlacementChecks() {
         var selected = Environment.GetEnvironmentVariable("HOLLOWCONNECT_STORY_RESCUE_CASE");
+        if (selected == "mines") { yield return StoryCrystalChecks(); yield break; }
         if (selected == "acid") { yield return StoryAcidRescueChecks(); yield break; }
         var dynamic = selected == "moving" || selected == "vanishing" || selected == "retry" || selected == "rejected" || selected == "timeout" || selected == "revive-loss";
         var scene = dynamic || selected == "blocked" ? "Crossroads_04" : selected;

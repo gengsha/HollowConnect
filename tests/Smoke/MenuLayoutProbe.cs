@@ -88,10 +88,11 @@ public sealed class MenuLayoutProbe : MonoBehaviour {
                         Check(parameterInput.readOnly == locked, "typed health field follows room lock");
                         if (!locked) {
                             var bonus = option.name == LinkedHealthBonusRow.OptionName;
-                            var typed = bonus ? "10" : "80";
+                            var ordinary = option.name == BossHealthParameterRow.OrdinaryOptionName;
+                            var typed = bonus ? "10" : ordinary ? "20" : "80";
                             parameterInput.text = typed; parameterInput.onEndEdit.Invoke(typed);
                             Check(parameterInput.text == typed && (bonus ? CoopMod.Settings.LinkedHealthBonusMasks == 10 :
-                                Math.Abs(CoopMod.Settings.BossExtraHealthPerPlayer - .8f) < .00001), "native input saves " + option.name);
+                                ordinary ? Math.Abs(CoopMod.Settings.OrdinaryExtraHealthPerPlayer - .2f) < .00001 : Math.Abs(CoopMod.Settings.BossExtraHealthPerPlayer - .8f) < .00001), "native input saves " + option.name);
                         }
                     }
                     if (locked && CoopMod.IsRoomSetting(option.name))

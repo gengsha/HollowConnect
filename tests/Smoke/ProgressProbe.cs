@@ -19,6 +19,7 @@ namespace HollowConnect.Smoke;
 public sealed partial class ProgressProbe : MonoBehaviour {
     private string root, role;
     private bool host;
+    private string WaveSpawnCase => Environment.GetEnvironmentVariable("HOLLOWCONNECT_WAVE_SPAWN");
     private bool PackCompatibilityCase => Environment.GetEnvironmentVariable("HOLLOWCONNECT_PACK_COMPAT") == "1";
     private bool ResourcesCase => Environment.GetEnvironmentVariable("HOLLOWCONNECT_RESOURCE_CHECK") == "1";
     private bool SkinCompatibilityCase => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HOLLOWCONNECT_SKIN_CASE"));
@@ -300,7 +301,7 @@ public sealed partial class ProgressProbe : MonoBehaviour {
             }
         }
         GameManager.instance.profileID = 99;
-        if (PackCompatibilityCase) {
+        if (PackCompatibilityCase || WaveSpawnCase != null) {
             pd.SetInt("respawnType", 0);
             CoopMod.Settings.ShareCharms = true;
             CoopMod.Settings.LinkedHealth = Environment.GetEnvironmentVariable("HOLLOWCONNECT_PACK_LINKED") == "1";
@@ -441,8 +442,8 @@ public sealed partial class ProgressProbe : MonoBehaviour {
         else yield return Until(() => runtime.Connected, "real UDP handshake");
         if (!host && LinkedSpecial == "host-first") Flag("guest.special.connected");
         }
-        if (PackCompatibilityCase) {
-            var checks = new Stack<IEnumerator>(); checks.Push(PackCompatibilityChecks());
+        if (PackCompatibilityCase || WaveSpawnCase != null) {
+            var checks = new Stack<IEnumerator>(); checks.Push(WaveSpawnCase != null ? WaveSpawnChecks() : PackCompatibilityChecks());
             while (checks.Count > 0) {
                 object current = null; bool more;
                 try { more = checks.Peek().MoveNext(); if (more) current = checks.Peek().Current; }
@@ -452,7 +453,7 @@ public sealed partial class ProgressProbe : MonoBehaviour {
             }
             if (Has(role + ".failed")) yield break;
             yield return ProbeShutdown.Run(engine, root, role);
-            Mark("FINAL PASS pack compatibility"); Flag(role + ".done"); yield break;
+            Mark(WaveSpawnCase != null ? "FINAL PASS wave spawn " + WaveSpawnCase : "FINAL PASS pack compatibility"); Flag(role + ".done"); yield break;
         }
         if (SkinCompatibilityCase) {
             var checks = new Stack<IEnumerator>(); checks.Push(SkinCompatibilityChecks());
@@ -703,8 +704,12 @@ public sealed partial class ProgressProbe : MonoBehaviour {
             yield return ProbeShutdown.Run(engine, root, role);
             if (!Has(role + ".failed")) { Mark(Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_CATCHUP") != null
                 ? "FINAL PASS shared dream victory catchup and personal essence " + Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_CATCHUP")
+                : DreamAuditMode != null
+                ? "FINAL PASS dream audit observations " + DreamAuditMode + " " + Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_VARIANT_SCENE")
                 : Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_SETTLEMENT") != null
                 ? "FINAL PASS dream settlement " + Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_SETTLEMENT") + " " + Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_VARIANT_SCENE")
+                : Environment.GetEnvironmentVariable("HOLLOWCONNECT_LOST_KIN_LIFECYCLE") == "transfer"
+                ? "FINAL PASS Lost Kin live authority transfer without victory"
                 : Environment.GetEnvironmentVariable("HOLLOWCONNECT_LOST_KIN_LIFECYCLE") != null
                 ? "FINAL PASS Lost Kin native death return and personal essence"
                 : Environment.GetEnvironmentVariable("HOLLOWCONNECT_CHAMPION_LIFECYCLE") == "1"

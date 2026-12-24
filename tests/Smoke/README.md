@@ -229,6 +229,8 @@ Boss 击败后解除暗影专项：`Run-Boss-Victory-Suite.ps1 -Prefix <新目�
 
 Boss 真正死亡后普通怪伤害专项：显式设置 `HOLLOWCONNECT_POST_BOSS_DAMAGE_CHECK=1`、`HOLLOWCONNECT_LOCAL_BATTLE_CHECK=mother`，运行 `Run-Two.ps1 -Mode rescue -NoBuild`；分别以 `HOLLOWCONNECT_LOCAL_BATTLE_AUTHORITY=host` / `guest` 运行。实际唤醒并击杀母体、等待原生七只小怪后，检查普通怪骨钉／法术／玩家持续伤害全额扣血与副本 HP 收敛、玩家攻击属性不变、离房清空 Boss 登记、断线倍率为 1。精确伤害用原生接收入口给定数值，不等于整场操作和三种攻击碰撞均已覆盖。默认不自动加入其它套件。
 
+动态小怪血量专项：在上述母体用例上追加 `HOLLOWCONNECT_ORDINARY_HEALTH_CHECK=1`。两端故意使用相反的小怪开关与不同的增血参数；验证房主设置生效、普通怪三种伤害共用余数（两人 Boss 60%、小怪 20% 时小怪累计原始伤害 4 扣 3）、不登记 Boss 伤害榜及副本血量收敛。不设该变量则房主关闭、客机开启，累计扣 4。`HOLLOWCONNECT_DISPLAY_MENU_CHECK=1` 还检查独立开关和参数、联机锁定和本地配置保留。
+
 苍绿之径藤蔓石块本地化专项：显式设置 `HOLLOWCONNECT_LOCAL_VINE_CHECK=1`，运行 `Run-Two.ps1 -Mode rescue -NoBuild`。先构建一次 Smoke；永久进度共享开启，双方进入真实 `Fungus1_06/left1`，轮流以本机原生攻击砍落石块，另一端保持悬挂。远端碰撞边界使用真实 HKMP 刀光 prefab 显式触发原生接收入口，不冒充完整网络攻击链路。另检查 19 项持久化映射禁止共享、原索引保留，以及旧掉落记录在客户端接收入口不能覆盖本地 SceneData。双方完成后关闭隔离进程并执行严格日志检查；详情和覆盖限制见 [LOCAL-VINE-PLATFORMS-2026-10-19.md](https://github.com/gengsha/HollowConnect/blob/c1a6d16fb5cf14b1f8470bf8c8b18b8f74349a2b/docs/LOCAL-VINE-PLATFORMS-2026-10-19.md)。
 
 入队进度核对专项：先构建一次 Smoke，再设置 `HOLLOWCONNECT_PROGRESS_AUDIT=join` / `full` / `off`，分别以独立 RunName 执行 `Run-Two.ps1 -Mode progress -NoBuild`。`join` 覆盖互补能力与护符合并、旧缺槽/缺碎片修复、已共享碎片真实碰撞和原生二段跳过场中队友真实重连；`full` 覆盖全进度新人、39 个资源来源、原生碎片合成、已消费矿石不返还，以及原生重复护符领取；`off` 是共享关闭的负对照。全进度场景允许原版碎片 UI 串行播放，不能沿用短商店同步屏障。`HOLLOWCONNECT_PROGRESS_AUDIT_INSPECT=1` 仅导出拾取场景结构，不作为验收。结束后停止隔离进程并执行 `Assert-ProbeLogs.ps1 -RequireRuntimeFiles`，生产哈希与覆盖限制见 [PROGRESS-JOIN-AUDIT-2026-10-19.md](https://github.com/gengsha/HollowConnect/blob/c1a6d16fb5cf14b1f8470bf8c8b18b8f74349a2b/docs/PROGRESS-JOIN-AUDIT-2026-10-19.md)。
@@ -239,7 +241,11 @@ Boss 真正死亡后普通怪伤害专项：显式设置 `HOLLOWCONNECT_POST_BOS
 
 `halves-charm` 是两种国王之魂半片合并为完整状态的短续测；`forty-charm` 是只给新人全套护符、资源保持普通进度的短续测。二者均保留真实入队/旧档补偿和原生普通护符重复领取，不包含二段跳过场。
 
+分波刷怪封门专项：在已有隔离副本设置 `HOLLOWCONNECT_WAVE_SPAWN=cycle|host|peer|city|water`，按对应游戏版本运行 `Run-Two.ps1 -Mode progress -NoBuild`。`cycle` 为 `Ruins1_05` 客机先持有场景、房主先触发，客机绕行 `Ruins1_09` 再返回；`host` 和 `peer` 分别由场景控制端和非控制端先触发。`city` 为 `Ruins2_09` 四波，`water` 为 `Waterways_13` 三波（第三扇门原生初始关闭）。检查场外入口、真实触发、场内敌人、每波计数、唯一死亡和双端最终开门。夹具移动未保存角色并使用原版额外伤害结算，不直接发送开战或开门事件。两端须 `FINAL PASS wave spawn`，并通过严格日志检查。
+
 虚空之心费用专项：设置 `HOLLOWCONNECT_ROYAL_CHARM=host|guest|stale|halves|nocharms`，并设置 `HOLLOWCONNECT_PROGRESS_AUDIT=royal-charm`（`nocharms` 用例改为 `nocharms`），执行 `Run-Two.ps1 -Mode progress -NoBuild`。用隔离内存夹具和真实 UDP 覆盖双向进度、旧错误状态修复、国王之魂费用及关闭共享；实际调用原版占槽计算与过度装配刷新，检查个人装备列表。装备操作由夹具建立，不作为护符菜单交互、变身过场或私人存档写盘重读的验收。需要双端完成及严格日志通过。
+
+CharmChanger 费用兼容专项（Legacy）：在上述 `royal-charm` 用例中固定 `HOLLOWCONNECT_ROYAL_CHARM=host`，按隔离副本实际安装范围设置 `HOLLOWCONNECT_CHARM_CHANGER=both|host|guest`。指定端需放入 CharmChanger、Satchel、HKMirror、SFCore（含 WavLib）。检查本地自定义费用经过进度核对后仍生效，未安装端仍走零槽修复。只用未保存角色，结束后移出测试模组并清除环境变量。
 
 菜单选档资源专项：先用 `scripts/Build.ps1 -Target Smoke -TestSelection tests/progress-audit.selection.txt` 构建一次，再执行 `tests/Smoke/Run-Menu-Resources.ps1 -Prefix <全新前缀> -PayloadPath src/HollowConnect/bin/Release/net472`。默认 `new,stale` 两组均让房主先核对无来源标记的满资源档；客机保持原生菜单，关闭 `_autoConnect`，在真实 UDP 收齐 39 个来源后才原生新建档，经开场进入 Tutorial。`stale` 额外模拟菜单中上一档已拥有全部回执；该条件是内存夹具，新档载入及 `PlayerData` 替换走原生流程。随后检查完整结算、4 类左下角原版提示、无远端合成 UI、骨钉独立及消费后的实际重连去重。`-Cases new` 可单独复现旧版交付包；失败和严格日志结果必须保留，不作为验收通过。保存仍被拦截，不读写私人存档；未覆盖原生磁盘旧档 LoadGame、真实双机或 FRP。
 
@@ -358,3 +364,19 @@ Custom Knight 身体图集回归使用 `-Mode progress`、`HOLLOWCONNECT_SKIN_CA
 汇总按跑次、端、场景和阶段从原始帧重新计算；CSV 保留运行设置、DLL 哈希、最慢帧编号和原始文件路径。
 缺少某端采样时会提示。强制结束进程的跑测脚本应等到各端采样写完再清理；进度用例会先写采样，再发完成或失败标记。
 比较前后版本时保持相同场景、阶段、渲染模式、帧率上限和跑法；`Over33WithGen0` 只表示长帧和 Gen 0 GC 同帧出现。
+
+### Unity6 假骑士迟入场夹具初始化边界
+
+`boss` 迟入场模式在主机人工瞬移进竞技场前，先等待原生 `FalseyControl` 完成 `State 4 -> Init -> Dormant`。Unity6 的场景快照就绪可早于此边界一帧；原夹具会在 `State 4` 就触发 `BATTLE START`，随后 Boss 才进入 `Dormant`，从而卡在开战前。等待不设置 FSM、不补发事件、不改计数，迟入、露头血量、接管、下一阶段及旧主机回房断言保持不变。
+
+`HOLLOWCONNECT_FK_ENTRY_TRACE=1` 记录初始化与原生开战广播；`HOLLOWCONNECT_FK_EARLY_ENTRY=1` 恢复旧夹具的抢跑时序，供差分诊断。原时序在未修改的 0.3.4 Unity6 DLL 上仍失败，不能将修正夹具后的迟入场通过表述为生产端抢跑恢复已修复。此测试变更不改已发布包。
+
+### 梦境场外输入、门禁和返回白幕
+
+先 `pwsh -File scripts/Build.ps1 -Target Smoke`，再对单个场景执行，例如：
+
+```powershell
+pwsh -File tests/Smoke/Run-Dream-Variants.ps1 -Prefix dream-check-01 -PayloadPath src/HollowConnect/bin/Release/net472 -Scenes Dream_02_Mage_Lord -Audit roar
+```
+
+每次使用新前缀，复用已构建的 Legacy Smoke。`roar` 断言未入场客机不失去输入、进场后门才关闭，`paired` 断言双方在场内仍有原生吼叫和解锁；适用于 `Dream_02_Mage_Lord`、`Dream_04_White_Defender`。`transfer` 检查非致命伤害、移交重入、未提前结算及门碰撞，`phase2` 单测暴君第二阶段。`wake` 以房主正常返回为对照，在客机原生白幕透明后注入 `FADE IN`，起身后 5 秒检查可见和可控；白卫原生淡出需 4 秒，仅当已处于 Fade Out 且透明度值 ≤ 0.2 时再给 1.25 秒完成，最终必须完全淡出。`wake`、`transfer` 也支持 `Dream_Mighty_Zote`（用切场景代替跌落）。使用原生触发区定位及加速伤害，不证明手动平台路线或白屏自然发生率。

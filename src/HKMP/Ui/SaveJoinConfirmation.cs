@@ -80,12 +80,30 @@ internal partial class UiManager {
         Localize.Screen(_joinSaveMenu);
     }
 
+    // Native mode selection can enable input a frame before it commits
+    // menuState. HideCurrentMenu alone can then hide the previous screen.
+    // Retire only competing roots, never the entire menu canvas or its input.
+    private void HideOtherSaveScreens(MenuScreen current) {
+        void Hide(CanvasGroup group) {
+            if (group == null || !group.gameObject.activeSelf) return;
+            group.interactable = false;
+            group.alpha = 0;
+            group.gameObject.SetActive(false);
+        }
+        UM.gameTitle.gameObject.SetActive(false);
+        Hide(UM.mainMenuScreen);
+        foreach (var menu in new[] { UM.playModeMenuScreen, _joinSaveMenu, _connectMenu, _externalMenu })
+            if (menu != null && menu != current) Hide(menu.screenCanvasGroup);
+        if (current != null) Hide(UM.saveProfileScreen);
+    }
+
     private IEnumerator ShowJoinSaveMenu(int version) {
         IH.StopUIInput();
         if (UM.menuState == GlobalEnums.MainMenuState.SAVE_PROFILES)
             yield return UM.HideSaveProfileMenu();
         else yield return UM.HideCurrentMenu();
         if (version != _saveSelectionVersion) yield break;
+        HideOtherSaveScreens(_joinSaveMenu);
         UM.currentDynamicMenu = _joinSaveMenu;
         UM.menuState = GlobalEnums.MainMenuState.DYNAMIC_MENU;
         yield return UM.ShowMenu(_joinSaveMenu);
@@ -150,7 +168,6 @@ internal partial class UiManager {
 
     private IEnumerator ReturnFromInterruptedJoinSelection() {
         IH.StopUIInput();
-        yield return UM.HideCurrentMenu();
         yield return GoToMultiplayerMenu();
     }
 }

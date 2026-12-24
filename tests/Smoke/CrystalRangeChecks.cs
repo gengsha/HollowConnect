@@ -24,7 +24,7 @@ public sealed partial class CoverageProbe {
             yield break;
         }
         if (role != first) yield return Until(() => Has(first + ".crystal.entered"), "first player owns " + scene);
-        Enter(scene, "right1");
+        Enter(scene, scene switch { "Crossroads_04" => "left1", "Fungus2_15" or "Ruins2_01" or "Fungus3_10" or "Abyss_17" or "Waterways_02" => "top1", _ => "right1" });
         yield return Until(() => UnityEngine.SceneManagement.SceneManager.GetSceneByName(scene).isLoaded, "crystal native assets loaded");
         Mark("CRYSTAL gates=" + string.Join(",", UnityEngine.Object.FindObjectsOfType<TransitionPoint>(true)
             .Where(g => g.gameObject.scene.name == scene).Select(g => g.name)));
@@ -36,6 +36,14 @@ public sealed partial class CoverageProbe {
         Flag(role + ".crystal.entered");
         yield return Until(() => Has(other + ".crystal.entered") && engine.ClientManager.SceneSnapshotReady &&
             runtime.Peers.Count == 1 && runtime.PlayerObject(runtime.Peers.Keys.Single()) != null, "both crystal peers and snapshots ready");
+        if (MapEnemies(scene) is { } cases) {
+            yield return MapEnemyChecks(scene, other, cases);
+            yield break;
+        }
+        if (scene is "Crossroads_04" or "Crossroads_15" or "Crossroads_19" or "Fungus2_15") {
+            yield return EnemyRangeChecks(scene, other, assert);
+            yield break;
+        }
         var targets = Entities.Values.Where(CrystalTarget).OrderBy(e => e.Id).ToArray();
         Mark("CRYSTAL setup shared=" + CoopMod.Settings.ShareProgress + " scaling=" + CoopMod.Settings.BossHealthScaling +
             " authority=" + manager.IsSceneHost + " targets=" + targets.Length);

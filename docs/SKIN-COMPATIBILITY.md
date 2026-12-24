@@ -12,4 +12,5 @@
 
 - `Mods/HKMP/Skins/` 的已有皮肤直接显示在列表里，带「旧版皮肤」标记。新版按目录名称识别这些皮肤。接收旧版编号时，只有本机存在唯一对应的 `id.txt` 才会使用它。目录和编号文件可留在原处。
 - `Mods/CustomKnight/Skins/` 的 PNG 皮肤也会出现在列表里。启用兼容版本的 Custom Knight 时，它负责应用能够识别的皮肤及其扩展内容。Custom Knight 自己的换装也会反映在管理器里。
+- 1.5.78 的内置皮肤管理器支持满灵魂特效。将 `OrbFull.png` 放在皮肤文件夹内，与 `Knight.png` 同级。主灵魂槽充满时显示这张图，消耗灵魂后由游戏自动隐藏。切换到原版或没有这张图的皮肤时恢复原版满魂图和脉冲。此效果只改变本机 HUD，不影响队友。
 - 内置入口支持 `Knight.png`、`Sprint.png`、`Hud.png`、`Wraiths.png`、`VoidSpells.png`，对应角色、冲刺、血量 HUD、嚎叫和黑吼。视频、场景替换、护符、背包和皮肤自带脚本由 Custom Knight 的相关功能处理。Public Beta 可以直接使用《死亡细胞》等兼容 PNG 包。

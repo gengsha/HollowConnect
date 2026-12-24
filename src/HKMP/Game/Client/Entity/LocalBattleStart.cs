@@ -31,7 +31,7 @@ internal sealed class LocalBattleStart {
     private LocalBattleStart(PlayMakerFSM battle, PlayMakerFSM wake, string signal, string wakeState = null) {
         this.battle = battle; this.wake = wake; wakeSignal = signal; this.wakeState = wakeState;
     }
-    // The first-wave entity carries the request. The Garden controller is
+    // The first-wave entity carries the request. The wave controller is
     // still needed before that enemy activates and after it has been killed.
     internal bool UsesSceneController => waveStart != null || collectorWake != null;
     internal static bool IsGardenScene(string scene) => scene is "Fungus3_05" or "Fungus3_10";
@@ -56,6 +56,33 @@ internal sealed class LocalBattleStart {
         return collision != null && summon != null && init.Transitions.Any(t => t.EventName == "HIT" && t.ToState == entry.Name)
             ? new LocalBattleStart(battle, trigger, collision.sendEvent, entry, waveStart: summon) : null;
     }
+    // Staged sentries wait off-map. Only the native controller knows how to
+    // position them and which later waves use activation instead of SPAWN.
+    // Bind one stable original child, never a clone or an arbitrary room enemy.
+    private static LocalBattleStart FindSpawnWave(GameObject anchor) {
+        var wave = anchor.transform.parent;
+        if (wave == null || wave.name != "Wave 1" || anchor.transform.GetSiblingIndex() != 0 ||
+            wave.parent == null || anchor.GetComponent<HealthManager>() == null) return null;
+        var controller = wave.parent.gameObject;
+        if (!LocalBattleCompletion.IsLocal(controller)) return null;
+        var battle = controller.LocateMyFSM("Battle Control");
+        if (battle == null || battle.GetComponent<Collider2D>() is not { isTrigger: true } trigger) return null;
+        var entry = battle.FsmStates.FirstOrDefault(s => s.Name == wave.name);
+        if (entry == null || !entry.Actions.OfType<SetIntValue>().Any(a => a.Enabled &&
+                a.intVariable?.Name == "Battle Enemies" && a.intValue.Value > 0) ||
+            !entry.Actions.OfType<SetPosition>().Any(a => a.Enabled && !a.everyFrame)) return null;
+        var signals = entry.Actions.OfType<SendEventByName>().Where(a => a.Enabled && !a.everyFrame && a.delay.Value < .001f);
+        var spawn = signals.FirstOrDefault(a => a.sendEvent.Value == "BATTLE SPAWN");
+        if (spawn == null || !signals.Any(a => a.sendEvent.Value == "BG CLOSE")) return null;
+        foreach (var state in battle.FsmStates) {
+            var collision = state.Actions.OfType<Trigger2dEvent>().FirstOrDefault(a => a.Enabled &&
+                a.trigger == PlayMakerUnity2d.Trigger2DType.OnTriggerEnter2D && a.sendEvent != null &&
+                state.Transitions.Any(t => t.EventName == a.sendEvent.Name && t.ToState == entry.Name));
+            if (collision != null) return new LocalBattleStart(battle, trigger, collision.sendEvent, entry, waveStart: spawn);
+        }
+        return null;
+    }
+
     internal static LocalBattleStart Find(GameObject boss, EntityType type) {
         if (type == EntityType.TheCollector && boss.scene.name == "Ruins2_11_boss" && CoopContext.LocalScene == "Ruins2_11") {
             // Story Collector is a child activated by the tower controller.
@@ -75,6 +102,8 @@ internal sealed class LocalBattleStart {
                 return new LocalBattleStart(controller, tower, hit.sendEvent, start, control, collectorWake: signal);
             }
         }
+        var spawnWave = FindSpawnWave(boss);
+        if (spawnWave != null) return spawnWave;
         if (IsGardenScene(boss.scene.name)) {
             var garden = FindGardenStart(boss, type);
             if (garden != null) return garden;
@@ -174,9 +203,9 @@ internal sealed class LocalBattleStart {
         if (battle == null || !battle.enabled || !battle.gameObject.activeInHierarchy) return;
         if (pendingPresentation) {
             var counter = battle.FsmVariables.FindFsmInt("Battle Enemies");
-            // A Garden wave legitimately reaches zero during a native pause.
+            // Counters legitimately reach zero between waves.
             if (collectorWake != null ? !NativeCombatStarted() :
-                waveStart != null ? battle.ActiveStateName is "End Pause" or "End" : counter == null || counter.Value <= 0) {
+                waveStart != null ? battle.ActiveStateName is "End Pause" or "End Wait" or "End" : counter == null || counter.Value <= 0) {
                 pendingPresentation = false;
                 return;
             }

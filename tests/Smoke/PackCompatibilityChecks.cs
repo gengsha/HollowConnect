@@ -13,8 +13,12 @@ namespace HollowConnect.Smoke;
 
 public sealed partial class ProgressProbe {
     private IEnumerator PackCompatibilityChecks() {
-        foreach (var name in new[] { "Benchwarp", "EnemyHPBar", "MapChangerMod", "VanillaMapMod", "Additional Maps" })
+        foreach (var name in new[] { "Benchwarp", "EnemyHPBar", "MapChangerMod", "VanillaMapMod", "Additional Maps", "CompassAlwaysOn", "GatheringSwarmAlwaysOn", "MoreSaves", "QoL", "Satchel" })
             ResourceCheck(ModHooks.GetMod(name, onlyEnabled: true) != null, name + " enabled");
+        // Dependency libraries have no shared progression state; their adapter contract is Legacy load/interop safety.
+        foreach (var name in new[] { "SFCore", "MagicUI", "Vasi", "ItemChanger", "ConnectionMetadataInjector", "HKMirror" })
+            ResourceCheck(AppDomain.CurrentDomain.GetAssemblies().Any(a => string.Equals(a.GetName().Name, name, StringComparison.OrdinalIgnoreCase)), name + " dependency loaded");
+        ResourceCheck(ModHooks.GetMod("Custom Knight", onlyEnabled: true) != null || ModHooks.GetMod("CustomKnight", onlyEnabled: true) != null, "Custom Knight enabled");
         ResourceCheck(Field<MonoMod.RuntimeDetour.Hook>(runtime, "benchwarpRespawnHook") != null, "Benchwarp adapter installed");
         var service = Field<MapService>(runtime, "map");
         ResourceCheck(Field<Delegate>(service, "mapChangerZone") != null, "MapChanger adapter resolved");
@@ -152,3 +156,5 @@ public sealed partial class ProgressProbe {
         yield return ResourceBarrier("pack-done", 20);
     }
 }
+
+

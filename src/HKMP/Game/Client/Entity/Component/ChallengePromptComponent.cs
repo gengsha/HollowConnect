@@ -33,15 +33,58 @@ internal class ChallengePromptComponent : EntityComponent {
         data.Packet.Length == 4 && System.BitConverter.ToInt32(data.Packet.ToArray(), 0) == 0;
     private bool Current => _localChallenge && _promptObj != null && _hero != null && _visit == CoopContext.LocalVisit &&
         _epoch == CoopContext.Epoch && !CoopContext.Resetting && CoopContext.LocalScene == "Fungus2_15";
-    internal static bool AllowsLocalCage(HutongGames.PlayMaker.Fsm receiver, string signal, Entity source) =>
-        localChallenge?.Current == true && signal == "MLORD CAGE DOWN" && source?.Type == EntityType.MantisThrone &&
-        source.SourceScene == "Fungus2_15_boss" && localChallenge._cageFsm != null &&
-        ReferenceEquals(receiver, localChallenge._cageFsm.Fsm);
+    private static ChallengePromptComponent story;
+    private bool cagePending, cageFinished;
+    private Rect? arena;
+
+    // The cage is local, even on the authority: a peer may challenge while
+    // this hero is still above the arena. Never close across their entrance.
+    internal static bool DeferCage(HutongGames.PlayMaker.Fsm receiver) {
+        var owner = story;
+        return owner?._cageFsm != null && ReferenceEquals(receiver, owner._cageFsm.Fsm) &&
+            (owner.cageFinished || !owner.InArena());
+    }
+
+    private bool InArena() {
+        var hero = HeroController.instance;
+        if (hero == null || !hero.gameObject.activeInHierarchy || hero.cState.dead) return false;
+        if (!arena.HasValue) {
+            // Idle colliders are inactive and raised. Project both walls to
+            // their native landing positions without enabling the cage.
+            var move = _cageFsm.GetFirstAction<iTweenMoveBy>("Descend");
+            if (move == null || move.vector.Value.y >= 0) return false;
+            var walls = _cageFsm.GetComponentsInChildren<BoxCollider2D>(true)
+                .Where(c => !c.isTrigger && c.size.y > c.size.x && c.name == "Colliders")
+                .Select(c => new UnityEngine.Bounds(c.transform.TransformPoint(c.offset) + move.vector.Value,
+                    Vector3.Scale(c.size, c.transform.lossyScale))).OrderBy(b => b.center.x).ToArray();
+            if (walls.Length != 2) return false;
+            arena = Rect.MinMaxRect(walls[0].max.x, Mathf.Max(walls[0].min.y, walls[1].min.y),
+                walls[1].min.x, Mathf.Min(walls[0].max.y, walls[1].max.y));
+        }
+        var body = hero.GetComponent<Collider2D>();
+        return body != null && body.isActiveAndEnabled && arena.Value.Contains(body.bounds.min) && arena.Value.Contains(body.bounds.max);
+    }
+
+    private void CheckEntry() {
+        if (!cagePending || _cageFsm == null || CoopContext.Resetting || CoopContext.LocalScene != "Fungus2_15") return;
+        if (PlayerData.instance.GetBool("defeatedMantisLords")) {
+            cageFinished = true;
+            cagePending = false;
+            return;
+        }
+        if (_cageFsm.ActiveStateName == "Idle" && InArena()) _cageFsm.SendEvent("MLORD CAGE DOWN");
+        if (_cageFsm.ActiveStateName is "Descend" or "Land") cagePending = false;
+    }
 
     internal static void ObserveThrone(Entity source, HutongGames.PlayMaker.FsmState state) {
-        var local = localChallenge;
-        if (local?.Current != true || source.Type != EntityType.MantisThrone || source.SourceScene != "Fungus2_15_boss" ||
+        if (source.Type != EntityType.MantisThrone || source.SourceScene != "Fungus2_15_boss" ||
             state?.Fsm.Name != "Mantis Throne Main") return;
+        // A late snapshot can already be in the second phase (Start Sub).
+        if (story != null && !story.cageFinished && state.Name is "Cage" or "Floors" or "End Challenge" or
+            "Flip Back" or "Regain Control" or "Leave" or "Wake" or "Pause" or "Defeated" or "Start Sub")
+            story.cagePending = true;
+        var local = localChallenge;
+        if (local?.Current != true) return;
         var release = state.Fsm.States.FirstOrDefault(s => s.Name == "Regain Control" &&
             s.Actions.OfType<SetPlayerDataBool>().Any(a => a.Enabled && a.boolName.Value == "disablePause" && !a.value.Value) &&
             new[] { "RegainControl", "StartAnimationControl" }.All(method => s.Actions.OfType<CallMethodProper>().Any(a =>
@@ -86,6 +129,11 @@ internal class ChallengePromptComponent : EntityComponent {
         _promptObj = parent.Find("Challenge Prompt").gameObject;
         _promptFsm = _promptObj.LocateMyFSM("Challenge Start");
         _cageFsm = parent.Find("mantis_cage_down")?.GetComponent<PlayMakerFSM>();
+
+        if (_cageFsm != null && _cageFsm.FsmName == "Cage Control" && _cageFsm.gameObject.scene.name == "Fungus2_15_boss") {
+            story = this;
+            MonoBehaviourUtil.Instance.OnUpdateEvent += CheckEntry;
+        }
 
         _promptFsm.InsertMethod("Take Control", 6, () => {
             if (_requested) return;
@@ -151,6 +199,8 @@ internal class ChallengePromptComponent : EntityComponent {
 
     /// <inheritdoc />
     public override void Destroy() {
+        if (ReferenceEquals(story, this)) story = null;
+        MonoBehaviourUtil.Instance.OnUpdateEvent -= CheckEntry;
         if (ReferenceEquals(localChallenge, this)) localChallenge = null;
     }
 }

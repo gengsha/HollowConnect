@@ -1,6 +1,8 @@
 param([Parameter(Mandatory)][string]$Prefix, [string[]]$Only = @(), [switch]$NoBuild,
-    [ValidateSet('phase-two','before-challenge')][string]$ArrivalStage='phase-two')
+    [ValidateSet('phase-two','before-challenge')][string]$ArrivalStage='phase-two',
+    [ValidateSet('Legacy','Unity6')][string]$GameVersion='Legacy')
 $ErrorActionPreference = 'Stop'
+$taskOutput = if ($GameVersion -eq 'Unity6') { 'bin/Unity6/Release/net472' } else { 'bin/Release/net472' }
 $taskRepo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $taskCases = @(
     @{ Name='statue-f8-host'; Scene='GG_Radiance'; Authority='host'; Entry='f8'; P5='0'; Faults='0' },
@@ -29,7 +31,7 @@ $taskKeys = @('HOLLOWCONNECT_RADIANCE_FRESH_LATE','HOLLOWCONNECT_RADIANCE_FRESH_
 $taskOriginal = @{}
 foreach ($taskKey in $taskKeys) { $taskOriginal[$taskKey] = [Environment]::GetEnvironmentVariable($taskKey) }
 try {
-    if (!$NoBuild) { & (Join-Path $taskRepo 'scripts/Build.ps1') -Target Smoke -NoRestore }
+    if (!$NoBuild) { & (Join-Path $taskRepo 'scripts/Build.ps1') -Target Smoke -NoRestore -GameVersion $GameVersion }
     foreach ($taskCase in $taskCases) {
         $taskRun = $Prefix + '-' + $taskCase.Name
         $taskPath = Join-Path $taskRepo ('.test-results/' + $taskRun)
@@ -42,9 +44,9 @@ try {
         [Environment]::SetEnvironmentVariable('HOLLOWCONNECT_RADIANCE_FRESH_P5',$taskCase.P5)
         [Environment]::SetEnvironmentVariable('HOLLOWCONNECT_COVERAGE_AUTHORITY',$taskCase.Authority)
         [Environment]::SetEnvironmentVariable('HOLLOWCONNECT_NETWORK_FAULTS',$taskCase.Faults)
-        & (Join-Path $PSScriptRoot 'Run-Two.ps1') -RunName $taskRun -Mode coverage -NoBuild
+        & (Join-Path $PSScriptRoot 'Run-Two.ps1') -RunName $taskRun -Mode coverage -NoBuild -GameVersion $GameVersion
         $taskCase | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $taskPath 'case.json') -Encoding UTF8
-        Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'bin/Release/net472/HollowConnect.Smoke.dll') |
+        Get-FileHash -LiteralPath (Join-Path $PSScriptRoot ($taskOutput + '/HollowConnect.Smoke.dll')) |
             Select-Object Hash | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $taskPath 'probe-binary.json') -Encoding UTF8
         $taskDeadline = [DateTime]::UtcNow.AddSeconds(240)
         try {

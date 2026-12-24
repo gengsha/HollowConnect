@@ -99,6 +99,10 @@ public sealed partial class JoinProbe : MonoBehaviour {
         Hkmp.Logging.Logger.AddLogger(new FileLogger(Path.Combine(root, role + "-engine.log")));
         CustomHooks.AfterEnterSceneHeroTransformed += () => Mark("HERO POSITION EVENT " + Scope);
         Scenes.activeSceneChanged += (a, b) => Mark("SCENE " + a.name + " -> " + b.name + " " + Scope);
+        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_MENU_LAYERS") == "1") {
+            yield return CheckMenuLayers();
+            yield break;
+        }
         if (host) { engine.ServerManager.Start(29650, false); Flag("server.started"); }
         else yield return Until(() => Has("host.initial.room"), "host waiting in Tutorial");
         Connect(); yield return FreshGame("initial");

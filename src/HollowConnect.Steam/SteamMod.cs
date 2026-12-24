@@ -7,7 +7,7 @@ namespace HollowConnect.Steam;
 
 public sealed class SteamMod : Mod, ICustomMenuMod {
     private SteamRoomRuntime runtime;
-    internal const string VersionString = "0.3.4";
+    internal const string VersionString = "0.3.5";
     public SteamMod() : base("HollowConnect Steam") { }
     public override string GetVersion() => VersionString;
     public override void Initialize() {

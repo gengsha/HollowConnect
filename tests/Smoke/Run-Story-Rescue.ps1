@@ -1,15 +1,17 @@
 param([Parameter(Mandatory)][string]$Prefix,
     [string[]]$Only=@('mother','knight','tyrant','kin','defender','ogres','moving','vanishing'),
-    [ValidateSet('host','guest')][string[]]$Authority=@('host','guest'),[switch]$NoBuild,[switch]$ContinueOnFailure)
+    [ValidateSet('host','guest')][string[]]$Authority=@('host','guest'),[switch]$NoBuild,[switch]$ContinueOnFailure,
+    [ValidateSet('Legacy','Unity6')][string]$GameVersion='Legacy')
 $ErrorActionPreference='Stop'
 $taskRepo=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$taskCases=@{mother='Crossroads_04';knight='Crossroads_10';tyrant='Dream_02_Mage_Lord';kin='Dream_03_Infected_Knight';defender='Dream_04_White_Defender';ogres='Fungus2_05';moving='moving';vanishing='vanishing';retry='retry';rejected='rejected';timeout='timeout';blocked='blocked';acid='acid';'revive-loss'='revive-loss'}
+$taskOutput=if($GameVersion -eq 'Unity6'){'bin/Unity6/Release/net472'}else{'bin/Release/net472'}
+$taskCases=@{mines='mines';mother='Crossroads_04';knight='Crossroads_10';tyrant='Dream_02_Mage_Lord';kin='Dream_03_Infected_Knight';defender='Dream_04_White_Defender';ogres='Fungus2_05';moving='moving';vanishing='vanishing';retry='retry';rejected='rejected';timeout='timeout';blocked='blocked';acid='acid';'revive-loss'='revive-loss'}
 foreach($taskCase in $Only){if(!$taskCases.ContainsKey($taskCase)){throw ('Unknown story rescue case '+$taskCase)}}
 $taskKeys=@('HOLLOWCONNECT_STORY_RESCUE_CASE','HOLLOWCONNECT_STORY_RESCUE_AUTHORITY','HOLLOWCONNECT_NETWORK_FAULTS')
 $taskPrevious=@{};foreach($taskKey in $taskKeys){$taskPrevious[$taskKey]=[Environment]::GetEnvironmentVariable($taskKey)}
 try {
     $taskFailures=@()
-    if(!$NoBuild){& (Join-Path $taskRepo 'scripts/Build.ps1') -Target Smoke -NoRestore}
+    if(!$NoBuild){& (Join-Path $taskRepo 'scripts/Build.ps1') -Target Smoke -NoRestore -GameVersion $GameVersion}
     foreach($taskCase in $Only){foreach($taskAuthority in $Authority){
       try {
         $env:HOLLOWCONNECT_STORY_RESCUE_CASE=$taskCases[$taskCase]
@@ -17,10 +19,11 @@ try {
         $env:HOLLOWCONNECT_NETWORK_FAULTS='0'
         $taskRun=$Prefix+'-'+$taskCase+'-'+$taskAuthority
         $taskPath=Join-Path $taskRepo ('.test-results/'+$taskRun)
-        & (Join-Path $PSScriptRoot 'Run-Two.ps1') -RunName $taskRun -Mode rescue -NoBuild
-        @{case=$taskCases[$taskCase];authority=$taskAuthority;route='native walking after Down; native nail collision'} | ConvertTo-Json |
+        & (Join-Path $PSScriptRoot 'Run-Two.ps1') -RunName $taskRun -Mode rescue -NoBuild -GameVersion $GameVersion
+        $taskRoute=if($taskCase -eq 'mines'){'native crystal fall; native nail collision; walk against conveyor'}else{'native walking after Down; native nail collision'}
+        @{case=$taskCases[$taskCase];authority=$taskAuthority;route=$taskRoute} | ConvertTo-Json |
             Set-Content -LiteralPath (Join-Path $taskPath 'case.json')
-        (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'bin/Release/net472/HollowConnect.Smoke.dll')).Hash |
+        (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot ($taskOutput+'/HollowConnect.Smoke.dll'))).Hash |
             Set-Content -LiteralPath (Join-Path $taskPath 'probe-sha256.txt')
         try {
             $taskDeadline=[DateTime]::UtcNow.AddSeconds(240)
@@ -40,7 +43,7 @@ try {
             }
         }
         & (Join-Path $PSScriptRoot 'Assert-ProbeLogs.ps1') -RunPath $taskPath -RequireRuntimeFiles
-        'PASS: both endpoints, actual walking rescue, strict runtime logs.' | Set-Content -LiteralPath (Join-Path $taskPath 'strict-pass.txt')
+        'PASS: both endpoints, strict runtime logs.' | Set-Content -LiteralPath (Join-Path $taskPath 'strict-pass.txt')
         Write-Output ('PASS '+$taskRun)
       }catch{
         $taskFailures+= $taskRun

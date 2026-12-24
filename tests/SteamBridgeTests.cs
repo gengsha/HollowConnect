@@ -33,6 +33,22 @@ internal static class SteamBridgeTests {
     }
 
     internal static void Register(Action<string, Action> test) {
+        test("Steam trace pairs match across roles and isolate rooms and retries", () => {
+            const ulong guest = 76561198000000001, room = 109775240000000001;
+            var key = SteamConnectionTrace.Pair(room, guest);
+            var host = new SteamConnectionTrace(room, guest, true);
+            var client = new SteamConnectionTrace(room, guest, false);
+            Check(key.Length == 12 && host.Label.Contains("pair=" + key) && client.Label.Contains("pair=" + key), "matching tags");
+            Check(!host.Label.Contains(guest.ToString()) && !host.Label.Contains(room.ToString()), "no raw IDs");
+            Check(key != SteamConnectionTrace.Pair(room + 1, guest) && key != SteamConnectionTrace.Pair(room, guest + 1), "scoped pairs");
+            Check(client.Label != new SteamConnectionTrace(room, guest, false).Label, "distinct local retry");
+        });
+        test("Steam trace never repeats remote debug text", () => {
+            Check(SteamConnectionTrace.Category(null) == "none", "empty reason");
+            Check(SteamConnectionTrace.Category("Lobby membership ended") == "member-lost", "membership");
+            Check(SteamConnectionTrace.Category("Timeout 192.0.2.1:1234\nsecret") == "timeout", "bounded timeout");
+            Check(SteamConnectionTrace.Category("private text\r\nSteamTrace forged") == "other", "unknown reason");
+        });
         test("Steam persona player names preserve Unicode and fall back safely", () => {
             Check(SteamRoomRules.NormalizePlayerName("  测试玩家🚀  ", 123) == "测试玩家🚀", "Steam persona preserved");
             Check(SteamRoomRules.NormalizePlayerName("", 123) == "Steam000123", "empty persona fallback");

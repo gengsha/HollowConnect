@@ -211,8 +211,8 @@ public sealed class SteamNativeProbe : MonoBehaviour {
         var identity2 = identity;
         Check(SteamNetworkingSockets.CreateSocketPair(out var first, out var second, true, ref identity, ref identity2),
             "game Steam SDK creates native network-loopback socket pair");
-        var a = new SteamNativeLink(first, SteamUser.GetSteamID().m_SteamID);
-        var b = new SteamNativeLink(second, SteamUser.GetSteamID().m_SteamID);
+        var a = new SteamNativeLink(first, SteamUser.GetSteamID().m_SteamID, new SteamConnectionTrace(123, 456, true));
+        var b = new SteamNativeLink(second, SteamUser.GetSteamID().m_SteamID, new SteamConnectionTrace(123, 456, false));
         try {
             yield return Until(() => a.State == SteamBridgeLinkState.Connected && b.State == SteamBridgeLinkState.Connected,
                 "native pair is connected");
@@ -234,6 +234,9 @@ public sealed class SteamNativeProbe : MonoBehaviour {
             yield return Until(() => (bool)pingMethod.Invoke(null, pingArguments) && (int)pingArguments[1] >= 0,
                 "game Steam SDK provides connection ping after traffic", 10);
             Mark("Native measured ping=" + pingArguments[1]);
+            a.Close(1000, "Lobby membership ended");
+            yield return Until(() => b.State == SteamBridgeLinkState.Closed, "peer observes native close", 10);
+            Check(Field<int>(b, "terminalLogged") == 1, "polling captures native termination before cleanup");
         } finally { a.Close(1000, "Native fixture finished"); b.Close(1000, "Native fixture finished"); }
         Check(a.State == SteamBridgeLinkState.Closed && b.State == SteamBridgeLinkState.Closed, "native adapter closes idempotently");
     }

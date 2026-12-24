@@ -205,10 +205,14 @@ public sealed class ConnectionMenuProbe : MonoBehaviour {
         var phaseField = typeof(SteamRoomRuntime).GetField("phase", BindingFlags.NonPublic | BindingFlags.Instance);
         Set(steam, "lease", heldLease);
         Set(steam, "phase", Enum.Parse(phaseField.FieldType, "Playing"));
+        // The simulated lease must not enable real matchmaking on an offline client.
+        var wasReady = Field<bool>(steam, "ready");
         Set(steam, "ready", true);
-        ui.NotifyExternalMainMenuReturn();
-        yield return Until(() => gateway.IsIdle && !steam.Visible && Field<object>(steam, "phase").ToString() == "Idle",
-            "returning from an external host closes its room without a connection error");
+        try {
+            ui.NotifyExternalMainMenuReturn();
+            yield return Until(() => gateway.IsIdle && !steam.Visible && Field<object>(steam, "phase").ToString() == "Idle",
+                "returning from an external host closes its room without a connection error");
+        } finally { Set(steam, "ready", wasReady); }
         Check(Field<string>(steam, "lastError") == "", "expected host return does not report a connection failure");
         Submit(TitleButton("StartSteamMultiplayerButton").gameObject);
         yield return Until(() => At(shell) && steam.Visible, "Steam page can reopen after host returns to title");

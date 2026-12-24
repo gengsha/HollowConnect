@@ -12,6 +12,9 @@ namespace HollowConnect.Smoke;
 
 public sealed partial class RescueProbe {
     private IEnumerator StoryAcidRescueChecks() {
+        // Remote perception triggers can inherit a disabled DamageHero from
+        // the player prefab. They are not active damage volumes.
+        bool ActiveDamage(Collider2D c) => c.GetComponentInParent<DamageHero>()?.isActiveAndEnabled == true;
         var hero = HeroController.instance; var pd = PlayerData.instance; var body = hero.GetComponent<Rigidbody2D>();
         using var placementTrace = new MonoMod.RuntimeDetour.Hook(typeof(CoopRuntime).GetMethod("FindStoryRescuePosition", BindingFlags.Instance | BindingFlags.NonPublic),
             new Func<Func<CoopRuntime, HeroController, Vector3?>, CoopRuntime, HeroController, Vector3?>((orig, self, h) => {
@@ -46,7 +49,7 @@ public sealed partial class RescueProbe {
                     var floor = Physics2D.Raycast(point, Vector2.down, 2, 1 << 8);
                     if (floor.collider == null || floor.collider.isTrigger || Math.Abs(floor.point.y - support.point.y) > .2f ||
                         Physics2D.OverlapBoxAll((Vector2)point + offset, size * .95f, 0).Any(c => !c.transform.IsChildOf(hero.transform) &&
-                            (c.GetComponentInParent<DamageHero>() != null || !c.isTrigger && c.gameObject.layer == 8))) { safe = false; break; }
+                            (ActiveDamage(c) || !c.isTrigger && c.gameObject.layer == 8))) { safe = false; break; }
                 }
                 if (safe) options.Add((stand, direction, acid));
             }
@@ -80,13 +83,13 @@ public sealed partial class RescueProbe {
                 Log("ACID BODY fixture=" + size + "/" + offset + " product=" + Field<Vector2>(runtime, "rescueBodySize") + "/" + Field<Vector2>(runtime, "rescueBodyOffset") +
                     " heroScale=" + hero.transform.lossyScale + " actual=" + hero.GetComponent<Collider2D>().bounds);
                 foreach (var c in Physics2D.OverlapBoxAll((Vector2)runtime.DeathPosition + offset, size * .9f, 0)
-                    .Where(c => c.GetComponentInParent<DamageHero>() != null)) {
+                    .Where(ActiveDamage)) {
                     var d = c.GetComponentInParent<DamageHero>();
                     Log("ACID ANCHOR OVERLAP " + c.name + " damage=" + d.name + " hazard=" + d.hazardType + " enabled=" + d.enabled +
                         " owner=" + Hkmp.Game.Client.Entity.EntityReferences.Owner(c.gameObject)?.Type + " bounds=" + c.bounds);
                 }
                 Check(!Physics2D.OverlapBoxAll((Vector2)runtime.DeathPosition + offset, size * .9f, 0)
-                    .Any(c => c.GetComponentInParent<DamageHero>() != null), "acid rescue anchor leaves damaging volume " + step);
+                    .Any(c => c == fixture.Acid || ActiveDamage(c)), "acid rescue anchor leaves damaging volume " + step);
                 yield return Until(() => !runtime.Down && !runtime.Returning && pd.health == 1 && hero.cState.onGround && hero.acceptingInput,
                     "acid rescue restores supported controllable knight " + step, 25);
                 Check(runtime.DeathSerial == serial + 1 && runtime.RescuesUsed == quota + 1 && pd.GetInt("geo") == 321 && pd.GetInt("geoPool") == 67,

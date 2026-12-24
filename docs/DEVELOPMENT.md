@@ -86,6 +86,34 @@
 
 测试模式、开关和对应范围见 [测试完整目录](TEST-INVENTORY-2026-10-18.md)。只改脚本、文档或版本号时不自动开启大型双端矩阵。一次针对性实机验证通过后，只有新变更、失败或未解疑点才需要扩大或重复测试。
 
+### 普通敌人异屏感知专项
+
+使用 `Run-Two.ps1 -Mode coverage -NoBuild`，设置 `HOLLOWCONNECT_CRYSTAL_RANGE=enemy`（复用水晶山峰的双端进房流程），`HOLLOWCONNECT_COVERAGE_AUTHORITY=host` 或 `guest` 指定先入场者，`HOLLOWCONNECT_CRYSTAL_SCENE` 每次选一间：
+
+- `Crossroads_04`：`WanderingHusk`、`HuskBully`、`HuskHornhead`；`Crossroads_15`：`HuskWarrior`；`Crossroads_19`：`LeapingHusk`。
+- `Fungus2_15`：领主未败时的螳螂战士和幼体。
+
+权威玩家远离，另一端仅靠近、不出手。权威端须观察到原生攻击状态，两端须看到攻击动画。`baseline` 只记录现场，不能算验收。友好态用独立进程环境（不设置上述变量）运行 `-Mode rescue`，设置 `HOLLOWCONNECT_STORY_GATE_CHECK=mantis-respect`、`HOLLOWCONNECT_STORY_GATE_AUTHORITY=host`，经原版领主战结算后重进村庄检查远端靠近时的鞠躬和非攻击行为。每组均需双端完成且通过 `Assert-ProbeLogs.ps1 -RequireRuntimeFiles`。
+
+#### 跨区域普通敌人
+
+`EnemyPerceptionPolicy.For` 在实体注册时决定权限，默认保留原版。`Activate` 仅允许远程激活原有 `FSMActivator`；`Detect` 另允许原版 `Trigger2dEvent` 的 Player 标签识别远端玩家本体；`Target` 再允许原生视线与受支持的瞄准、追击动作从敌人本体计算最近玩家。它们不生成缺失的感知组件，不修改剧情标志。新增规则不接管动态召唤物、注册子实体和 Boss 战斗树。权限覆盖不代表每个变体都已经实机验证。
+
+跨区域用例沿用 `coverage` 的三个环境变量，`HOLLOWCONNECT_CRYSTAL_RANGE=enemy`。按下表每次指定一个 `HOLLOWCONNECT_CRYSTAL_SCENE`。`MapEnemyChecks.cs` 先让非权威玩家进入激活外围，再进入警戒范围；仅在距离小于 9、权威玩家距离大于 35 时采样。同一实体必须在权威 FSM 和另一端的网络快照中均出现指定攻击或追击状态，两端还需观察到动画。`Fire Dribble` 是喷射动作 `Fire` 的直接后继，避免漏掉只持续一帧的发射。不要用直接传送进未激活触发器、强设 FSM 状态或受击唤醒代替主动感知测试。
+
+| 场景 | 建议先入场者 | 主要断言 |
+|---|---|---|
+| `Crossroads_03` | host | Vengefly 追击、AspidHunter 发射 |
+| `Fungus1_05` | guest | Mosskin 冲锋、Squit 突刺 |
+| `Fungus2_29` | host | ShrumalWarrior 翻滚或跳跃、Sporg 发射 |
+| `Ruins2_01` | guest | HuskSentry 单击或连击、WingedSentry 劈砍 |
+| `Deepnest_34` | host | StalkingDevout 连击 |
+| `Deepnest_East_06` | guest | PrimalAspid 发射 |
+| `Waterways_02` | host | Flukemon 追击 |
+| `Hive_03` | guest | HiveSoldier 突进 |
+| `Fungus3_10` | host | MantisPetra 投射 |
+| `Abyss_17` | guest | LesserMawlek 劈砍或喷吐 |
+
 ## 迭代与长回归规则（2026-10-22）
 
 日常顺序固定为：增量构建及相关核心检查 → 最小直接复现 → 稳定生产 DLL 上的必要回归。前一阶段失败，先修正再进入下一阶段。只改规则或文档时检查文本与差异即可，不构建、不启动游戏。
@@ -113,6 +141,8 @@
 共享 `game-host`／`game-guest` 的套件继续串行；现有启动器会替换文件并停止这两份副本的进程，不能为了提速直接并发它们。独立读取与构建准备可以并行，不额外创建游戏副本或代理来追求并发。脚本内部监控进度，外部只取简短状态和新失败；故障或停滞时再读取相关详细日志。更新说明通过／待跑／失败数量和新发现，避免反复读取整份日志或重复播报等待。
 
 ## 打包与文件
+
+0.3.5 正式双版交付：`Package.ps1 -ReleaseVersion 0.3.5 -SteamModule -UserRequestedRelease`；用 `Verify-Release.ps1` 加相同参数独立核验。检查 375 项核心、19 项安装器、Legacy 15 组双端抽样和两套生产文件哈希。Steam 为单账号回环，Unity6 仅编译和包校验；不沿用上版的实机豁免。发布操作与打包分开。
 
 0.3.4 正式双版交付：`Package.ps1 -ReleaseVersion 0.3.4 -SteamModule -UserRequestedRelease`；用 `Verify-Release.ps1` 加相同参数核验。打包绑定最终生产哈希、安装器和两版分开记录的实机用例，不会自行推送到 GitHub。
 

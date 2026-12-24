@@ -185,21 +185,38 @@ public sealed partial class BossProbe : MonoBehaviour {
             if (!Check(boss.IsNativeAuthority && boss.Object.Host.scene == battleControl.gameObject.scene,
                 "native authority owns False Knight in the additive scene")) yield break;
             var counter = battleControl.FsmVariables.GetFsmInt("Battle Enemies");
+            var traceEntry = Environment.GetEnvironmentVariable("HOLLOWCONNECT_FK_ENTRY_TRACE") == "1";
+            if (traceEntry) {
+                Mark("ENTRY initial boss=" + control.ActiveStateName + " battle=" + battleControl.ActiveStateName +
+                    " authority=" + boss.IsNativeAuthority + " enabled=" + control.isActiveAndEnabled +
+                    " transitions=" + string.Join(";", control.FsmStates.Select(s => s.Name + ":" + string.Join(",", s.Transitions.Select(t => t.EventName + "->" + t.ToState)))));
+            }
+            // Scene/snapshot readiness can precede the native State 4 -> Init -> Dormant
+            // startup by a frame on Unity6. Do not let the fixture's teleport race it.
+            // EARLY_ENTRY retains the original timing for the differential diagnostic.
+            if ((LateGuest && Environment.GetEnvironmentVariable("HOLLOWCONNECT_FK_EARLY_ENTRY") != "1") ||
+                Environment.GetEnvironmentVariable("HOLLOWCONNECT_FK_WAIT_NATIVE_READY") == "1") {
+                yield return Until(() => control.ActiveStateName == "Dormant", "native False Knight finishes initialization before fixture trigger entry", 10);
+                if (Has(role + ".failed")) yield break;
+                Mark("ENTRY readiness boundary boss=" + control.ActiveStateName + " battle=" + battleControl.ActiveStateName + " counter=" + counter.Value);
+            }
             Mark("ARENA before entry battle=" + battleControl.ActiveStateName + " enemies=" + counter.Value +
                 " boss=" + control.ActiveStateName + " trigger=" + trigger.bounds);
             // Exercise the recovery path even when the normal trigger happens
             // late enough for FalseyControl to hear the first broadcast.
             var missWake = Environment.GetEnvironmentVariable("HOLLOWCONNECT_FK_MISSED_WAKE") == "1";
             var missedWake = false;
-            using var broadcast = missWake ? new MonoMod.RuntimeDetour.Hook(
+            using var broadcast = missWake || traceEntry ? new MonoMod.RuntimeDetour.Hook(
                 typeof(HutongGames.PlayMaker.Fsm).GetMethod("BroadcastEvent", new[] { typeof(HutongGames.PlayMaker.FsmEvent), typeof(bool) }),
                 (On.HutongGames.PlayMaker.Fsm.hook_BroadcastEvent_FsmEvent_bool)((orig, fsm, evt, excludeSelf) => {
-                    if (!missedWake && ReferenceEquals(fsm, battleControl.Fsm) && evt?.Name == "BATTLE START") {
+                    if (traceEntry && evt?.Name == "BATTLE START") Mark("ENTRY broadcast BEFORE source=" + fsm.Name + " battle=" + battleControl.ActiveStateName + " boss=" + control.ActiveStateName + " enabled=" + control.isActiveAndEnabled + " frame=" + Time.frameCount);
+                    if (missWake && !missedWake && ReferenceEquals(fsm, battleControl.Fsm) && evt?.Name == "BATTLE START") {
                         missedWake = true;
                         Mark("ARENA simulated missed native BATTLE START boss=" + control.ActiveStateName);
                         return;
                     }
                     orig(fsm, evt, excludeSelf);
+                    if (traceEntry && evt?.Name == "BATTLE START") Mark("ENTRY broadcast AFTER battle=" + battleControl.ActiveStateName + " boss=" + control.ActiveStateName + " frame=" + Time.frameCount);
                 })) : null;
             HeroController.instance.transform.position = trigger.bounds.center;
             Physics2D.SyncTransforms();
@@ -215,7 +232,12 @@ public sealed partial class BossProbe : MonoBehaviour {
             foreach (var e in enemies)
                 e.Object.Host.GetComponent<HealthManager>().ApplyExtraDamage(1000);
             var introDeadline = Time.realtimeSinceStartup + 20;
-            while (control.ActiveStateName != "Idle" && Time.realtimeSinceStartup < introDeadline) yield return null;
+            var lastEntryState = "";
+            while (control.ActiveStateName != "Idle" && Time.realtimeSinceStartup < introDeadline) {
+                var entryState = "boss=" + control.ActiveStateName + " battle=" + battleControl.ActiveStateName + " counter=" + counter.Value;
+                if (traceEntry && entryState != lastEntryState) { Mark("ENTRY observed " + entryState + " frame=" + Time.frameCount); lastEntryState = entryState; }
+                yield return null;
+            }
             if (!Check(control.ActiveStateName == "Idle", "arena trigger starts native boss AI battle=" + battleControl.ActiveStateName +
                 " enemies=" + counter.Value + " boss=" + control.ActiveStateName)) yield break;
             if (missWake && !Check(missedWake, "native boss recovered after the first broadcast was missed")) yield break;

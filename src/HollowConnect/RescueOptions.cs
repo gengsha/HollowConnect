@@ -62,10 +62,10 @@ public sealed partial class CoopRuntime {
         benchOccupied = occupied;
         if (Spectating && Down) HideSpectator();
         foreach (var id in spectatorPeers.Keys.ToArray())
-            if (!Peers.TryGetValue(id, out var peer) || (peer.Life != Life.Spectating && !Party.Observer(peer.Life)) || peer.State?.Scene != CoopContext.LocalScene)
+            if (!Peers.TryGetValue(id, out var peer) || (peer.Life != Life.Down && peer.Life != Life.Returning && peer.Life != Life.Spectating && !Party.Observer(peer.Life)) || peer.State?.Scene != CoopContext.LocalScene)
                 RestoreSpectatorPeer(id);
         foreach (var pair in Peers) {
-            if ((pair.Value.Life != Life.Spectating && !Party.Observer(pair.Value.Life)) || pair.Value.State?.Scene != CoopContext.LocalScene) continue;
+            if ((pair.Value.Life != Life.Down && pair.Value.Life != Life.Returning && pair.Value.Life != Life.Spectating && !Party.Observer(pair.Value.Life)) || pair.Value.State?.Scene != CoopContext.LocalScene) continue;
             // Username is a sibling of PlayerObject under PlayerContainer.
             var avatar = api.ClientManager.GetPlayer(pair.Key)?.PlayerContainer;
             if (avatar == null) {
@@ -123,3 +123,4 @@ public sealed partial class CoopRuntime {
     private string RescueRemainingText => !RescueEnabled ? "暗影救援已关闭" : RescueLimit <= 0 ? "救援次数不限" :
         "剩余可被救起 " + Math.Max(0, RescueLimit - RescuesUsed) + "/" + RescueLimit + " 次 · 坐椅子恢复";
 }
+

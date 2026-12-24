@@ -1,0 +1,66 @@
+{
+  "version": "0.3.5",
+  "action": "publish-github-release",
+  "releaseChannel": "release",
+  "userRequest": "直接 0.3.5，从全部测试抽 15 项，通过后发布 GitHub Release。",
+  "sampleSize": 15,
+  "fullMatrixRerun": false,
+  "retestOmitted": true,
+  "blockerLedgerSha256": "96ED6F947E315A8F0A536CB6A905EA9D991A9A0FA69003029E1B288B56B2C151",
+  "profiles": [
+    {
+      "profile": "Legacy",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "E25C9CC9F80BDAC1720648D2C2D3B250F5C3C04EFCE06E94876FFE97E9AFEB1E"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "974DD8680FCB17E829B0CB31D0A21EBD05DE1CCAF08B1A2AC1BBF987E2F9D851"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "8A7B061A4B154567CA29FA291D953F512475EBF9083BB5F5F8E11909E993E5AA"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "B25EC91EFA19AA5E00CAF5F090E8AE3DDC9AEEACF25647C7454512916C8174AA"
+        }
+      ]
+    },
+    {
+      "profile": "Unity6",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "469D82DF1ACE847190B78B7D7E7AA0F74177E4A0359648A1054131D1FB54B060"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "48E278C9776E77AA360F846B4DFC637298D0D3A88D60377AEB7736014F27786B"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "3E0C51D1EF456E1825FF28A82AFAA3197A57537BB9DB16FC4D1753F8D99D797E"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "FA7E32B1DF7D701F368ACFCF5ABB368ED8C51EC0B0B28DC088A383A429260530"
+        }
+      ]
+    }
+  ],
+  "additionalDocuments": [
+    "docs/STEAM-CONNECTION-TRACE.md",
+    "docs/THIRD-PARTY-COMPATIBILITY.md"
+  ]
+}

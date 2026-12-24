@@ -96,6 +96,7 @@ internal static class Program {
         LinkedHealthTests.Register(Test);
         DamageRankingTests.Register(Test);
         BossTargetCommitmentTests.Register(Test);
+        EnemyPerceptionTests.Register(Test);
         TeammateWarpSequenceTests.Register(Test);
         ResourceClaimsTests.Register(Test);
         DebugDiagnosticsTests.Register(Test);

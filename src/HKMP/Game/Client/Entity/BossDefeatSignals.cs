@@ -103,7 +103,7 @@ internal static class BossDefeatSignals {
         // counters, arbitrary story flags and Godhome records stay personal.
         // The final Hollow Knight corpse has its separate native continuation.
         if (type == EntityType.HollowKnight || PlayerData.instance == null || CoopContext.Resetting ||
-            type == EntityType.LostKinCorpse && (scene != "Dream_03_Infected_Knight" || scene != CoopContext.LocalScene) ||
+            type == EntityType.LostKinCorpse && (scene != "Dream_03_Infected_Knight" || scene != CoopContext.LocalScene || DreamArena.ContradictsLiveKin()) ||
             CoopContext.LocalScene.StartsWith("GG_", System.StringComparison.Ordinal) ||
             scene != CoopContext.LocalScene && !scene.StartsWith(CoopContext.LocalScene + "_boss", System.StringComparison.Ordinal)) return;
         foreach (var key in flags)

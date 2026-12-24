@@ -211,7 +211,7 @@ internal sealed class SteamBridgeHostCore : ISteamBridgePump {
         var link = session.Link;
         var linkState = link.State;
         if (linkState == SteamBridgeLinkState.Closed) {
-            return $"closed by remote ({link.CloseDescription ?? "no reason"})";
+            return $"link closed ({link.CloseDescription ?? "no reason"})";
         }
 
         if (session.State == SessionState.AwaitingHello) {

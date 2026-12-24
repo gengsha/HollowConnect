@@ -33,6 +33,13 @@ internal static class LocalBattleCompletion {
 
     internal static bool IsLocal(GameObject battle) => battle != null && EntityReferences.Owner(battle) == null;
     internal static void NativeWaveAction(FsmStateAction action) {
+        if (!CoopContext.Resetting && action is SendEventByName { everyFrame: false } spawn &&
+            spawn.sendEvent.Value == "BATTLE SPAWN" && action.Fsm?.Name == "Battle Control" &&
+            action.State.Name == "Wave 1" && IsLocal(action.Fsm.GameObject)) {
+            var wave = action.Fsm.GameObject.transform.Find(action.State.Name);
+            if (wave != null && wave.childCount > 0) EntityReferences.Owner(wave.GetChild(0).gameObject)?.RequestBattleStart(action);
+            return;
+        }
         if (!CoopContext.Resetting && action is SendEventByName { everyFrame: false } wake && wake.sendEvent.Value == "WAKE" &&
             action.Fsm?.Name == "Control" && action.State.Name == "Start" && action.Fsm.GameObject is { } tower &&
             tower.scene.name == "Ruins2_11_boss" && tower.name == "Battle Scene" && IsLocal(tower)) {

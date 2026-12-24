@@ -86,6 +86,7 @@ internal class Entity {
     /// The type of the entity.
     /// </summary>
     public EntityType Type { get; }
+    internal EnemyPerception Perception { get; set; }
     internal bool BossTargetScope { get; set; }
     internal FsmString BossTargetReceipt;
     internal HutongGames.PlayMaker.Fsm BossTargetControl;
@@ -1223,6 +1224,10 @@ internal class Entity {
         }
 
         var clientActive = Object.Client.activeSelf;
+        if (clientActive && Type == EntityType.LostKinCorpse && DreamArena.ContradictsLiveKin()) {
+            Logger.Warn("Ignored premature Lost Kin corpse activation on live takeover, visit=" + CoopContext.LocalVisit);
+            clientActive = false;
+        }
         Object.Client.SetActive(false);
         EntityFsmActions.ForgetActions(Object.Client);
         foreach (var combat in _components.Values.OfType<CombatStateComponent>()) combat.PrepareTakeover();
@@ -1554,6 +1559,7 @@ internal class Entity {
                     BossDefeatSignals.ApplyLocalDefeatRecord(Type, SourceScene, states[data.CurrentState]);
                     BossDefeatSignals.ApplyFinalCinematicRecord(Type, SourceScene, states[data.CurrentState]);
                     BossGateCompletion.Observe(Type, SourceScene, states[data.CurrentState]);
+                    if (Type == EntityType.SoulTyrant) DreamEntrance.ObserveTyrant(SourceScene, hostFsm.FsmName, stateName);
                     ChallengePromptComponent.ObserveThrone(this, states[data.CurrentState]);
                     LocalBattleCompletion.ObserveScriptedCompletion(this, states[data.CurrentState]);
                 }

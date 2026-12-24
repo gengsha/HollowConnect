@@ -21,6 +21,7 @@ internal sealed class LocalAtlasSkin {
         // place fully transparent pixels under the native mask sprites.
 #if !HOLLOW_UNITY6
         if (GameCameras.instance != null && GameCameras.instance.hudCanvas != null) {
+            ApplySoulOrb(id);
             foreach (var sprite in GameCameras.instance.hudCanvas.GetComponentsInChildren<tk2dSprite>(true)) {
                 if (sprite.name == "Health 1") {
                     TrackDefinition(sprite.GetCurrentSpriteDef(), "Hud.png");
@@ -38,6 +39,48 @@ internal sealed class LocalAtlasSkin {
             if (replacement != null) CustomKnightSkinBridge.RegisterAtlas(replacement, file, native);
         }
     }
+
+#if !HOLLOW_UNITY6
+    private SpriteRenderer _orb, _pulse;
+    private bool _pulseWasHidden;
+    private Sprite _nativeOrb, _skinOrb;
+
+    // The full overlay is a separate Unity sprite, not part of the tk2d HUD.
+    // Leave visibility, fill timing and soul gain/loss to the native HUD FSM.
+    private void ApplySoulOrb(string id) {
+        var texture = string.IsNullOrEmpty(id) ? null : AtlasSkinPacks.GetTexture(id, "OrbFull.png");
+        if (texture == null) { RestoreSoulOrb(); return; }
+        foreach (var renderer in GameCameras.instance.hudCanvas.GetComponentsInChildren<SpriteRenderer>(true)) {
+            if (renderer.name != "Orb Full" || renderer.sprite == null) continue;
+            if (_orb != renderer || _skinOrb == null || _skinOrb.texture != texture) {
+                RestoreSoulOrb();
+                _orb = renderer;
+                _nativeOrb = renderer.sprite;
+                // The vanilla white glow would cover the custom artwork. Keep its
+                // animation running so switching back mid-pulse is reversible.
+                _pulse = renderer.transform.Find("Pulse Sprite")?.GetComponent<SpriteRenderer>();
+                if (_pulse != null) {
+                    _pulseWasHidden = _pulse.forceRenderingOff;
+                    _pulse.forceRenderingOff = true;
+                }
+                _skinOrb = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height),
+                    new Vector2(.5f, .5f), _nativeOrb.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            }
+            renderer.sprite = _skinOrb;
+            return;
+        }
+    }
+
+    internal void RestoreSoulOrb() {
+        if (_pulse != null) _pulse.forceRenderingOff = _pulseWasHidden;
+        _pulse = null;
+        if (_skinOrb == null) return;
+        if (_orb != null && _orb.sprite == _skinOrb) _orb.sprite = _nativeOrb;
+        Object.Destroy(_skinOrb);
+        _orb = null;
+        _nativeOrb = _skinOrb = null;
+    }
+#endif
 
     private void TrackClip(tk2dSpriteAnimationClip clip, string file) {
         if (clip?.frames == null) return;

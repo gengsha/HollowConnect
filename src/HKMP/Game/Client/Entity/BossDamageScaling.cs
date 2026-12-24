@@ -19,7 +19,7 @@ internal static class BossDamageScaling {
     private static readonly Dictionary<int, Action<int, GameObject>> Observers = new();
     internal static void Watch(HealthManager health, Func<int, int> scale, Action<int, GameObject> observe) {
         if (health != null) Targets[health.GetInstanceID()] = scale;
-        if (health != null) Observers[health.GetInstanceID()] = observe;
+        if (health != null && observe != null) Observers[health.GetInstanceID()] = observe;
     }
     internal static void Forget(HealthManager health) {
         if (!ReferenceEquals(health, null)) Targets.Remove(health.GetInstanceID());

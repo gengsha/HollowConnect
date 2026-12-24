@@ -150,7 +150,9 @@ public sealed partial class RescueProbe : MonoBehaviour {
         }
         if (PostBossDamageCheck) {
             CoopMod.Settings.BossHealthScaling = true;
+            CoopMod.Settings.OrdinaryEnemyHealthScaling = host ? OrdinaryHealthCheck : !OrdinaryHealthCheck;
             CoopMod.Settings.BossExtraHealthPerPlayer = .6f;
+            CoopMod.Settings.OrdinaryExtraHealthPerPlayer = host ? .2f : 2f;
             postBossPlayerDamage = PlayerDamageSignature();
         }
         CoopMod.Settings.BossVictoryRescue = Environment.GetEnvironmentVariable("HOLLOWCONNECT_BOSS_VICTORY_DISABLED") != "1";
