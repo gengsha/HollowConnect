@@ -15,7 +15,7 @@ internal sealed class ColosseumRewardContinuation {
     private readonly PlayMakerFSM pool;
     private readonly string completion;
     private string receivedPoolState;
-    private bool continued;
+    private bool continued, gateRestored;
 
     private ColosseumRewardContinuation(Entity entity, GameObject host, GameObject client,
         Transform clientShiny, PlayMakerFSM pool, string completion) {
@@ -44,16 +44,46 @@ internal sealed class ColosseumRewardContinuation {
         target.transform.IsChildOf(clientShiny);
 
     internal void ObserveState(string fsm, string state) {
-        if (fsm == "Geo Pool") receivedPoolState = state;
+        if (fsm == "Geo Pool") {
+            receivedPoolState = state;
+            if (state != "Open Gates") gateRestored = false;
+        }
+        // Silver's cage instantiates a local bottle. Its nested mimic is not a
+        // registered entity, so the authority's death never reaches that child.
+        // Only retire stale copies after the native wave has already advanced.
+        if (fsm == "Battle Control" && state is "Wave 21" or "End" &&
+            entity.SourceScene == "Room_Colosseum_Silver" && !entity.IsNativeAuthority && InRoom) {
+            foreach (var root in host.scene.GetRootGameObjects()) {
+                if (root.name != "Grub Mimic Bottle Col(Clone)" || root.GetComponent<PlayMakerFSM>() == null ||
+                    root.transform.Find("Grub Mimic Top/Grub Mimic") is not Transform mimic ||
+                    mimic.GetComponent<HealthManager>() == null || EntityReferences.Owner(mimic.gameObject) != null) continue;
+                // No synthetic death, loot, WAVE END or progress mutation.
+                root.SetActive(false);
+            }
+        }
     }
 
     private bool InRoom => !CoopContext.Resetting && host != null && pool != null && PlayerData.instance != null &&
         global::GameManager.instance != null && !global::GameManager.instance.IsInSceneTransition &&
         UnityEngine.SceneManagement.SceneManager.GetActiveScene() == host.scene;
 
+    internal bool ReachedReward(string key) => key == completion && InRoom &&
+        (entity.IsNativeAuthority ? pool.ActiveStateName : receivedPoolState) is "Give Shiny?" or "Open Gates";
+
     internal void Tick() {
         if (!InRoom) return;
         if (!entity.IsNativeAuthority) {
+            // A reconnect may receive only the terminal state, not the original
+            // broadcast. Deliver it to this trial's local gate, never globally.
+            if (receivedPoolState == "Open Gates" && !gateRestored && PlayerData.instance.GetBool(completion)) {
+                gateRestored = true;
+                RestoreExitWalls(client);
+                foreach (var gate in UnityEngine.Object.FindObjectsOfType<PlayMakerFSM>()) {
+                    if (gate.gameObject.scene != host.scene) continue;
+                    if (gate.name == "Exit Blocker" || gate.FsmName == "Rise" && ColosseumEntrance.IsGate(gate.gameObject))
+                        gate.SendEvent("GATE OPEN");
+                }
+            }
             // A late scene snapshot contains the waiting state, but the
             // original one-shot ActivateGameObject action may predate it.
             // Resume only that already-authorized native reward child.
@@ -75,7 +105,35 @@ internal sealed class ColosseumRewardContinuation {
         pool.SetState("Give Shiny?");
     }
 
+    private bool detachedPickup;
+    internal bool KeepClientPart(GameObject part) => detachedPickup && IsClientReward(part);
+
+    internal void BeforeTakeover() {
+        // A committed local pickup can still own the hero and pause menu.
+        // Deactivating its replica parent aborts Hero Up / Finish forever.
+        // Keep this exact child alive in the same scene; its native Finish
+        // releases control and broadcasts SHINY PICKED UP. Never grant twice.
+        if (!InRoom || clientShiny == null || !clientShiny.gameObject.activeInHierarchy ||
+            !PlayerData.instance.GetBool(completion) || HeroController.instance == null ||
+            !HeroController.instance.controlReqlinquished) return;
+        var control = clientShiny.GetComponents<PlayMakerFSM>().FirstOrDefault(f => f.FsmName == "Shiny Control");
+        if (control != null && control.isActiveAndEnabled && control.ActiveStateName is "Trink Pause" or "Hero Up") {
+            detachedPickup = true;
+            clientShiny.SetParent(null, true);
+        }
+    }
+
+    // Open Gates also removes the corridor barrier. A snapshot or takeover
+    // restores the state but skips that one-shot ActivateGameObject(false).
+    private void RestoreExitWalls(GameObject manager) {
+        if (manager == null || !pool.FsmStates.Any(s => s.Name == "Open Gates" &&
+            s.Actions.OfType<ActivateGameObject>().Any(a => a.Enabled && !a.activate.Value &&
+                a.gameObject.GameObject?.Name == "Walls"))) return;
+        manager.transform.Find("Walls")?.gameObject.SetActive(false);
+    }
+
     internal void ResumeAuthority() {
+        if (InRoom && entity.IsNativeAuthority && pool.ActiveStateName == "Open Gates") RestoreExitWalls(host);
         if (!InRoom || !entity.IsNativeAuthority || pool.ActiveStateName != "Give Shiny?") return;
         // Generic takeover intentionally replays only continuous actions.
         // This exact waiting state also needs its one-shot native child

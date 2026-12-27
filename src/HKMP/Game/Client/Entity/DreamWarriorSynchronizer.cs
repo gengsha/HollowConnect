@@ -46,7 +46,7 @@ internal sealed class DreamWarriorSynchronizer {
         if (warrior && (state.Name == "Init" || state.Name == "Inert") &&
             PlayerData.instance.GetInt(key) >= 2) collectedNpc = owner;
         if (collectedNpc == owner && !entities.IsPrivateBossScene(owner.scene.name) &&
-            (!CoopContext.LocalWorldOnly || entities.HasSharedBoss)) {
+            (!CoopContext.SeparateBossLayouts || entities.HasSharedBoss)) {
             // SwitchState assigned ActiveState before calling this hook.
             // Switch again through PlayMaker instead of just replacing the
             // OnEnter argument, which leaves the old state's transitions live.
@@ -66,7 +66,7 @@ internal sealed class DreamWarriorSynchronizer {
         try { orig(fsm, state); }
         finally { if (activation != null) activation.Enabled = enabled; }
         if (applying || !warrior || state.Name != "Ready") return;
-        if (CoopContext.LocalWorldOnly && !entities.HasSharedBoss) return;
+        if (CoopContext.SeparateBossLayouts && !entities.HasSharedBoss) return;
         desired = System.Math.Max(desired, (byte)1);
         applied = System.Math.Max(applied, (byte)1);
         Send(1);
@@ -84,7 +84,7 @@ internal sealed class DreamWarriorSynchronizer {
         var key = data.Packet.ReadString(); var stage = data.Packet.ReadByte();
         if (!Keys.TryGetValue(CoopContext.LocalScene, out var expected) || key != expected || stage < 1 || stage > 2) return;
         // A peer's old completed save is not a completion of this encounter.
-        if (CoopContext.LocalWorldOnly && (!entities.HasSharedBoss || stage == 2 && applied < 1 && desired < 1 && offered < 1)) return;
+        if (CoopContext.SeparateBossLayouts && (!entities.HasSharedBoss || stage == 2 && applied < 1 && desired < 1 && offered < 1)) return;
         desired = System.Math.Max(desired, stage);
         Hkmp.Logging.Logger.Info($"Dream warrior received: {CoopContext.LocalScene}, stage={stage}");
     }
@@ -99,9 +99,9 @@ internal sealed class DreamWarriorSynchronizer {
                 collectedNpc = conversation.gameObject;
         }
         if (conversation == null) return;
-        if (CoopContext.LocalWorldOnly && !entities.HasSharedBoss) return;
+        if (CoopContext.SeparateBossLayouts && !entities.HasSharedBoss) return;
         var appearance = conversation.GetComponents<PlayMakerFSM>().FirstOrDefault(f => f.FsmName == "Appear");
-        if (entities.IsSceneHost && (!CoopContext.LocalWorldOnly || applied >= 1) && PlayerData.instance.GetInt(key) >= 1 &&
+        if (entities.IsSceneHost && (!CoopContext.SeparateBossLayouts || applied >= 1) && PlayerData.instance.GetInt(key) >= 1 &&
             (desired == 0 || desired == 2 || conversation.ActiveStateName == "Idle" && appearance?.ActiveStateName == "Reappear")) {
             desired = 2; Send(2);
         } else if (desired == 1) Send(1);

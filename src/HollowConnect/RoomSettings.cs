@@ -7,6 +7,8 @@ public sealed partial class CoopRuntime {
         switch (name) {
             case "共享永久进度（房主）": return Toggle(Shared);
             case "共享护符（房主）": return Toggle(ShareCharms);
+            case CoopMod.BossDefeatsOption: return Toggle(ShareBossDefeats);
+            case CoopMod.ArenaDefeatsOption: return Toggle(ShareArenaDefeats);
             case CoopMod.SharedHealthOptionName: return Toggle(linkedHealthMode);
             case LinkedHealthBonusRow.OptionName: return LinkedHealthBonusRow.Format(linkedHealthBonusMasks);
             case "动态 Boss 血量（房主）": return Toggle(bossHealthScaling);

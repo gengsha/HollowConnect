@@ -28,8 +28,12 @@ public sealed partial class ProgressProbe {
             "repeat synchronization never refunds spent ore or duplicates rewards");
         ResourceCheck(!pd.GetBool("colosseumGoldOpened") && !pd.GetBool("colosseumGoldCompleted"),
             "Gold remains available for its normal paid registration without fabricated completion");
-        yield return Room("Room_Colosseum_01");
-        var board = Object.FindObjectsOfType<PlayMakerFSM>().Single(f => f.name == "Silver Trial Board" && f.FsmName == "Conversation Control");
+        const string lobby = "Room_Colosseum_01";
+        using var hold = HoldHorizontalInput(lobby);
+        yield return Room(lobby);
+        var board = Object.FindObjectsOfType<PlayMakerFSM>().SingleOrDefault(f => f.gameObject.scene.name == lobby &&
+            f.name == "Silver Trial Board" && f.FsmName == "Conversation Control");
+        if (board == null) throw new Exception($"Missing {lobby}/Silver Trial Board/Conversation Control; actual scene={GameManager.instance.sceneName}");
         foreach (var f in board.GetComponents<PlayMakerFSM>()) Dump(f);
         var control = board.GetComponents<PlayMakerFSM>().Single(f => f.FsmName == "npc_control");
         var range = board.GetComponent<Collider2D>();
@@ -50,9 +54,24 @@ public sealed partial class ProgressProbe {
         Mark("COLOSSEUM RANGE hero=" + hero.transform.position + " bounds=" + range.bounds + " enabled=" + range.enabled +
             " control=" + control.ActiveStateName + " layer=" + range.gameObject.layer + " simulated=" + hero.GetComponent<Rigidbody2D>().simulated +
             " bodies=" + string.Join(";", hero.GetComponents<Collider2D>().Select(c => c.bounds + "/enabled=" + c.enabled + "/layer=" + c.gameObject.layer + "/ignored=" + Physics2D.GetIgnoreCollision(c, range))));
-        yield return Until(() => control.ActiveStateName.StartsWith("In Range"), "native Silver board interaction range", 8);
-        Mark("COLOSSEUM AFTER RANGE hero=" + hero.transform.position + " state=" + control.ActiveStateName);
-        ResourceCheck(control.ActiveStateName.StartsWith("In Range"), "Silver board range reached: " + control.ActiveStateName);
+        yield return Until(() => control.ActiveStateName.StartsWith("In Range") && hero.CanTalk(),
+            "native Silver board interaction range and CanTalk", 8);
+        Mark("COLOSSEUM AFTER RANGE hero=" + hero.transform.position + " state=" + control.ActiveStateName +
+            " canTalk=" + hero.CanTalk());
+        ResourceCheck(control.ActiveStateName.StartsWith("In Range") && hero.CanTalk(),
+            "Silver board range reached with native interaction: " + control.ActiveStateName);
+        if (host) {
+            // The board is a personal native conversation. Running both local
+            // input listeners at the same frame makes the host occasionally
+            // consume the peer's synthetic input and return to Idle. The host
+            // already verified the repaired board and range above; exercise
+            // the full repeat-trial conversation once on the guest, then keep
+            // the host in the same room for the shared completion barrier.
+            Flag(role + ".board-ready");
+            yield return Until(() => Has("guest.board-tested"), "guest native board interaction", 15);
+            yield return ResourceBarrier("colosseum-progress-complete");
+            yield break;
+        }
         yield return ResourcePress(InputHandler.Instance.inputActions.up);
         yield return Until(() => board.ActiveStateName == "Box Up YN" || board.ActiveStateName == "Send Text" || board.ActiveStateName == "Box Up 2" ||
             board.ActiveStateName == "Bug Talk" || board.ActiveStateName == "Bug Talk 2", "native Silver board responds to interaction", 8);
@@ -63,6 +82,8 @@ public sealed partial class ProgressProbe {
         list.FsmVariables.GetFsmInt("Current Item").Value = 2;
         Dialogue.SendEvent("UI SELECTION MADE");
         yield return ResourceIdle("declined repeat trial", 10);
+        Flag(role + ".board-tested");
+        yield return Until(() => Has("host.board-ready"), "host native board repair", 8);
         yield return ResourceBarrier("colosseum-progress-complete");
     }
 }

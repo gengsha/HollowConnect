@@ -38,7 +38,7 @@ public sealed partial class ProgressProbe {
         ResourceCheck(CoopMod.Settings.Rescue, "local mode retains independent rescue setting");
         yield return ResourceBarrier("local-handshake");
         if (LocalWorldScenario.StartsWith("different-", StringComparison.Ordinal)) {
-            yield return LocalDifferentProgress();
+            yield return LocalDifferentProgress(LocalWorldScenario == "different-host" ? host : !host);
             yield break;
         }
         yield return LocalEnemyAndAttacks();
@@ -145,7 +145,7 @@ public sealed partial class ProgressProbe {
             yield return ResourceBarrier("local-wings-" + collector);
         }
     }
-    private IEnumerator LocalDifferentProgress() {
+    private IEnumerator LocalDifferentProgress(bool complete) {
         var first = Environment.GetEnvironmentVariable("HOLLOWCONNECT_LOCAL_FIRST") ?? "host";
         if (role != first) yield return Until(() => Has(first + ".local.different-entry"), "requested authority enters first");
         Enter("Waterways_05");
@@ -153,7 +153,7 @@ public sealed partial class ProgressProbe {
             "different-progress native room ready"); Freeze(); Flag(role + ".local.different-entry");
         yield return ResourceBarrier("local-different-entry");
         yield return new WaitForSecondsRealtime(3);
-        var complete = LocalWorldScenario == "different-host" ? host : !host;
+        ResourceCheck(LocalEntities.IsSceneHost == (role == first), "requested different-progress scene authority");
         ResourceCheck(pdBool("defeatedDungDefender") == complete, "authority layout cannot overwrite personal boss defeat flag");
         var live = Object.FindObjectsOfType<HealthManager>(true).Where(h => h.gameObject.scene.name.StartsWith("Waterways_05") && h.name == "Dung Defender").ToArray();
         if (complete) ResourceCheck(live.Length == 0, "completed personal world stays completed");

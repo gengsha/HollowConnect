@@ -30,6 +30,8 @@ public sealed partial class CoopServerAddon : ServerAddon {
     private readonly Dictionary<ushort, double> lastWarp = new Dictionary<ushort, double>();
     private readonly Dictionary<ushort, Message> destinations = new Dictionary<ushort, Message>();
     private bool wasStarted, shared, charms, rescue, warp, entryProtection, bossVictoryRescue;
+    private bool shareBossDefeats, shareArenaDefeats;
+    private bool CanShareProgress(string key) => ProgressCatalog.CanShare(key, shared, charms, shareBossDefeats, shareArenaDefeats);
     private bool linkedHealth;
     private int linkedHealthBonusMasks;
     private int linkedSaveMode;
@@ -83,6 +85,8 @@ public sealed partial class CoopServerAddon : ServerAddon {
             hostStatistics = CoopMod.Statistics;
             lastWarp.Clear(); destinations.Clear(); nextRoster = nextLedgerSync = 0;
             shared = !((ServerManager)api.ServerManager).LocalWorldOnly; charms = CoopMod.Settings.ShareCharms;
+            shareBossDefeats = shared && CoopMod.Settings.ShareBossDefeats;
+            shareArenaDefeats = shared && CoopMod.Settings.ShareArenaDefeats;
             linkedHealth = CoopMod.Settings.LinkedHealth && shared && charms;
             linkedHealthBonusMasks = LinkedHealthBonusRow.Normalize(CoopMod.Settings.LinkedHealthBonusMasks);
             rescue = linkedHealth ? false : CoopMod.Settings.Rescue; warp = CoopMod.Settings.AllowTeleport;
@@ -221,12 +225,13 @@ public sealed partial class CoopServerAddon : ServerAddon {
             party.Join(id, player.Username);
             Send(id, new Message { Kind = Kind.Welcome, Id = id, Name = player.Username, X = bossExtraHealth, Y = ordinaryExtraHealth,
                 Aux = (uint)party.RescueLimit,
-                Value = (shared ? 1 : 0) | (rescue ? 2 : 0) | (warp ? 4 : 0) | (entryProtection ? 8 : 0) | (charms ? 0 : 16) | (bossVictoryRescue ? 0 : 32) | healthScalingFlags | (party.SpectateAfterExhaustion ? 128 : 0) | (flexibleBossTargeting ? 256 : 0) | (damageRankingEnabled ? 512 : 0) | (linkedHealth ? 1024 : 0) | (linkedSteelEnded ? 2048 : 0),
+                Value = Message.EncounterFlags(shareBossDefeats, shareArenaDefeats) |
+                    (shared ? 1 : 0) | (rescue ? 2 : 0) | (warp ? 4 : 0) | (entryProtection ? 8 : 0) | (charms ? 0 : 16) | (bossVictoryRescue ? 0 : 32) | healthScalingFlags | (party.SpectateAfterExhaustion ? 128 : 0) | (flexibleBossTargeting ? 256 : 0) | (damageRankingEnabled ? 512 : 0) | (linkedHealth ? 1024 : 0) | (linkedSteelEnded ? 2048 : 0),
                 LinkedBonusMasks = linkedHealthBonusMasks, LinkedHealth = linkedPool.Health, LinkedMaxHealth = linkedPool.MaxHealth, LinkedRevision = linkedPool.Revision });
             SendRescueStatus(party.Members[id]);
             if (linkedHealth) { linkedPool.Join(id); linkedRest.Join(id); SendLinkedHealth(id); }
             foreach (var pair in progress.Values)
-                if (ProgressCatalog.CanShare(pair.Key, shared, charms)) Send(id, new Message { Kind = Kind.ProgressGrant, Key = pair.Key, Value = pair.Value });
+                if (CanShareProgress(pair.Key)) Send(id, new Message { Kind = Kind.ProgressGrant, Key = pair.Key, Value = pair.Value });
             if (shared) foreach (var source in resources.Claimed) Send(id, new Message { Kind = Kind.ResourceGrant, Key = source });
             if (shared && newlyJoined) Broadcast(new Message { Kind = Kind.ProgressGrant,
                 Key = Wire.ProgressAuditKey, Serial = ++progressAuditSerial });
@@ -396,7 +401,7 @@ public sealed partial class CoopServerAddon : ServerAddon {
                     SendRescueStatus(member);
                 break;
             case Kind.ProgressOffer:
-                if (ProgressCatalog.CanShare(m.Key, shared, charms) && !party.Resetting && progress.Merge(m.Key, m.Value)) {
+                if (CanShareProgress(m.Key) && !party.Resetting && progress.Merge(m.Key, m.Value)) {
                     if (CoopMod.Statistics?.SharedProgress != null) CoopMod.Statistics.SharedProgress[m.Key] = progress.Get(m.Key);
                     Broadcast(new Message { Kind = Kind.ProgressGrant, Key = m.Key, Value = progress.Get(m.Key) });
                 }
@@ -528,7 +533,7 @@ public sealed partial class CoopServerAddon : ServerAddon {
         if (!shared) return;
         if (CoopMod.Statistics?.SharedProgress != null)
             foreach (var pair in CoopMod.Statistics.SharedProgress)
-                if (progress.Merge(pair.Key, pair.Value))
+                if (CanShareProgress(pair.Key) && progress.Merge(pair.Key, pair.Value))
                     Broadcast(new Message { Kind = Kind.ProgressGrant, Key = pair.Key, Value = pair.Value });
         var hostClaims = CoopMod.Statistics?.Resources?.Claimed;
         if (hostClaims == null) return;

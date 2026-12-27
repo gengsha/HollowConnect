@@ -28,9 +28,26 @@
 
 生命周期组现在包含未激活模板夹具：分别使用两种 Preprocessed 标记的默认占位状态，验证完整状态表、运行时动作/变量、首次原生 Awake 和复制后的本机引用。只跑夹具时使用 `pantheon` 模式，设 `HOLLOWCONNECT_FSM_CONTINUATION_CHECK=1`、`HOLLOWCONNECT_FSM_CONTINUATION_ONLY=template`。定向调查真实召唤物可设 `HOLLOWCONNECT_FSM_SCHEMA_TRACE=1`，输出独立 `.schema.log`；性能采样中不启用此跟踪。`unknown state index` 会使所有模式的严格门槛失败，不能仅因最终场景推进就算通过。
 
+击败进度专项：先构建一次 Smoke。每次在独立 PowerShell 进程设置 `HOLLOWCONNECT_ENCOUNTER_PROGRESS`，用 `Run-Two.ps1 -RunName <新名称> -Mode progress -NoBuild`。两端使用不同的未保存角色，验证房主规则和客机反向偏好、旧档合并、梦战士击败与个人领奖、试炼报名、资源防重，以及旧版存档回放入口。最后核对双方 `FINAL PASS encounter progress <值>`、正常退出、生产 DLL 哈希和 `Assert-ProbeLogs.ps1 -RequireRuntimeFiles`。
+
+| 值 | 房主额外共享 | 额外检查 |
+|---|---|---|
+| `both` | Boss 和连战 | 客机在 `Ruins1_05` 与假骑士房间内收到房主新增的历史记录，核对离场前后的原生状态 |
+| `bosses` | 仅 Boss | 白银矿石到账，通关和报名仍分开 |
+| `arenas` | 仅连战与试炼 | 房主已击败粪便防御者，客机仍可触发自己的战斗并结算 |
+| `neither` | 两项均关闭 | 两人共同触发粪便防御者，双方须通过原生结算和出口检查，房间不授予历史记录 |
+
+切换专项时用 `Remove-Item Env:HOLLOWCONNECT_ENCOUNTER_PROGRESS -ErrorAction SilentlyContinue` 清除选择。普通连战另用 `HOLLOWCONNECT_WAVE_SPAWN=host` 配合 `HOLLOWCONNECT_WAVE_PERSISTENCE=1` 验证原生两波结束、出房后保存永久记录。白银全程用 `-Mode colosseum`，设置 `HOLLOWCONNECT_COLOSSEUM_TRIAL=Silver`、`HOLLOWCONNECT_COLOSSEUM_CASE=victory`、`HOLLOWCONNECT_COLOSSEUM_FIRST=host`、`HOLLOWCONNECT_COLOSSEUM_COLLECTOR=guest`、`HOLLOWCONNECT_COLOSSEUM_SHARE=1`、`HOLLOWCONNECT_COLOSSEUM_SHARE_CLEARS=0`，验证关闭跨房通关共享时同场参战双方仍能领矿、开门并走出场地。
+
 竞技场专项使用 `Run-Colosseum.ps1 -RunName <全新名称> -Trial Bronze -First guest -Case return -Wait`。该入口复用现有隔离副本，不构建生产、不删除旧证据；若指定副本仍运行会直接拒绝。`Complete-Colosseum.ps1` 要求双方完成和正常网络退出，仅停止两个确切隔离路径的进程，等待退出后检查严格日志及生产 DLL 哈希。
 
 物理入口专项使用 `Run-Two.ps1 -Mode colosseum -NoBuild`，设置 `HOLLOWCONNECT_COLOSSEUM_CASE=entrance-late|entrance-live`、`HOLLOWCONNECT_COLOSSEUM_TRIAL=Bronze|Silver|Gold`、`HOLLOWCONNECT_COLOSSEUM_FIRST=host|guest`。两种模式分别覆盖开战后加载与已同场但仍在走廊等待；从原生试炼加载位置实际行走跨门，不使用旧 `WalkIntoArena()` 的场内摆放和入场事件。入场后检查本机关门、左右墙恢复碰撞、原生敌人与敌笼推进至第3波（Gold至第30波首次收墙）。最后仅调用原生最终开门动作验证事件传播，不声称完整通关或奖励领取；这些 case 尚未加入旧 `Run-Colosseum.ps1` 枚举。`entrance-schema` 仅记录结构。详见[入口修复](https://github.com/gengsha/HollowConnect/blob/c1a6d16fb5cf14b1f8470bf8c8b18b8f74349a2b/docs/COLOSSEUM-ENTRY-GATE-FIX-2026-10-25.md)。
+
+白银战斗接管回归沿用 `Run-Two.ps1 -RunName <全新名称> -Mode colosseum -NoBuild`，设置 `HOLLOWCONNECT_COLOSSEUM_TRIAL=Silver`、`HOLLOWCONNECT_COLOSSEUM_SHARE=1`、`HOLLOWCONNECT_COLOSSEUM_FIRST=guest|host`。`HOLLOWCONNECT_COLOSSEUM_CASE=entrance-transfer` 让先入场者在第 11 波敌人出笼后正式死亡并返回休息区；`entrance-transfer-partial` 在死亡前再击杀一只；`entrance-control` 保持先入场者在场。双方实际走过入口，用 `ApplyExtraDamage` 加速原生敌人死亡。检查接管启动前后的计数、清场归零、原生 `Arena 4`、第 12 波出怪及击杀后进入第 13 波。对照要求双方都观察到后续波次。此专项在第 13 波结束观测，未触发通关或奖励。验收需核对双端完成、正常退出标记、`Assert-ProbeLogs.ps1 -RequireRuntimeFiles` 和生产 DLL 哈希。
+
+黄金战斗接管使用相同入口，改为 `HOLLOWCONNECT_COLOSSEUM_TRIAL=Gold`。`entrance-transfer` 和 `entrance-control` 在第 15 波核对原生 `IntAdd` 给上一波幸存者追加两只敌人；`entrance-transfer-partial` 在第 11 波先杀一只，再检查接管时 `SetIntValue` 没有把剩余数重置为 3。核对敌人 ID、逐次死亡扣数和清场后原生推进，经过 `Garpedes 1`、第 16 波分批出笼，观测至第 17 波。测试排除后续波次待机的法师与最终首领，不覆盖完整通关。
+
+黄金 `entrance-control` 还检查第 17 波首次出怪时断开联机的恢复流程。分别设置 `HOLLOWCONNECT_COLOSSEUM_FIRST=guest` 和 `host`，让另一端恢复原始阿斯匹德的本地模拟。双端 `GOLD FLIGHT before-disconnect` 应同时显示目标为本地骑士、快照为 `hero`；恢复端的 `GOLD FLIGHT native-entry` 应在进入同一飞行状态时仍持有有效目标。保留默认断线流程，断线后再检查断言和严格日志；此项不适用保持联机窗口的 `HOLLOWCONNECT_KEEP_VISIBLE=1`。
 
 `Case` 可选 `entry`、`return`、`wipe`、`late`、`bench`、`native`、`lifecycle`、`bounds`、`bounds-baseline` 或只读 `inspect`；三档试炼和两种先入顺序独立选择。`wipe` 不按 F6，检查双方死亡后自动完成一次重试。`lifecycle` 检查双方轮流断线接管、同房重连、实际换个人长椅和再次报名；首次城镇标题需经过原生 Inert 周期后再坐椅。`bounds` 是独立的真实 PlayMaker 快照边界/字符串夹具，使用未联网的测试 NetClient；`bounds-baseline -EnginePath <旧HKMP.dll>` 明确要求旧引擎出现越界，不计修正通过。测试角色已解锁试炼，尚不覆盖首次付费或逐波通关。仅改插件时构建加 `-p:BuildProjectReferences=false`。
 
@@ -109,6 +126,8 @@
 普通模式从真实致命 TakeDamage 倒地，核对无死亡动画、无丢钱、一次本机受击声与有界原生粒子，然后授权救援、一血复活。通过 F6 原生死亡回客机自己的长椅，检查动画、吉欧池、灵魂限制与暗影场景；再进房找到原生 Hollow Shade(Clone)，使用原生 HealthManager.Die 回收自己的吉欧和灵魂。全队失败验证不同个人长椅、原版动画与一次个人处罚。`HOLLOWCONNECT_DEATH_FIRST=host/guest` 交换全队倒地顺序。实际骨钉击破救援暗影和存活者继续造成敌人伤害由完整 Probe 另验，不把直接授权请求当作骨钉碰撞验证。
 
 `HOLLOWCONNECT_DEATH_SCENE=Dream_01_False_Knight/GG_Grimm/White_Palace_01` 切换原版特殊区域，验证相应死亡分支、不掉钱/不生成暗影和个人隐性返回或长椅。梦境使用实际 door1，神居使用实际 door_dreamEnter；先访问 GG_Atrium 并读取原版 Start 重命名后的个人挑战返回门，再进入战斗。`HOLLOWCONNECT_DEATH_SEQUENCE=1` 使用三门内置行程从格林段开始验证全队失败；这不等于完整三门通关。白宫原版采用 Death Dream 动画但走个人长椅返回分支。`HOLLOWCONNECT_DEATH_DISCONNECT=1` 在普通房间接受 F6 正式死亡动画后断线，要求原版死亡仍到达个人长椅、只扣一次吉欧，存活端继续保有房间权威和原轮次。
+`HOLLOWCONNECT_DEATH_DISCONNECT=down` 在双端确认客机倒地、尚未接受 F6 死亡且未团灭时断线，验证客机恢复操作、吉欧和重生点不变、房主保留房间权威。倒地统计只验证模组本地设置的内存序列化往返，不验证磁盘存档。
+`HOLLOWCONNECT_DEATH_DISCONNECT=timeout` 在接受正式死亡后，先检查提前按 Ctrl + F6 不会断线，再只推进本机的等待计时，验证快捷键断线仍保留原版死亡与一次吉欧扣除。
 
 批处理探针仅对 Respawn、HazardRespawn 与 LoadFirstScene 的渲染帧等待改为下一模拟帧。生产模块不替换这些原生协程。
 

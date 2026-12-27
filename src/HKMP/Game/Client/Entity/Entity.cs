@@ -99,6 +99,22 @@ internal class Entity {
     private BossIntroCamera introCamera;
     private LocalBattleSignals battleSignals;
     private ColosseumRewardContinuation arenaReward;
+    internal bool KeepLocalReward(GameObject part) => arenaReward?.KeepClientPart(part) == true;
+    internal bool ReachedTrialReward(string key) => arenaReward?.ReachedReward(key) == true;
+    private PlayMakerFSM falseKnightControl, falseKnightBattle;
+    private void RecoverFalseKnightStart() {
+        if (!IsNativeAuthority || CoopContext.Resetting || CoopContext.LocalScene != "Crossroads_10" ||
+            !falseKnightControl.isActiveAndEnabled || falseKnightControl.ActiveStateName != "Dormant" ||
+            falseKnightBattle == null || !falseKnightBattle.isActiveAndEnabled || falseKnightBattle.ActiveStateName != "Start" ||
+            falseKnightBattle.FsmVariables.FindFsmInt("Battle Enemies") is not { Value: > 0 } ||
+            falseKnightControl.GetComponent<HealthManager>() is not { isDead: false, hp: > 0 } ||
+            !falseKnightControl.Fsm.ActiveState.Transitions.Any(t => t.EventName == "BATTLE START")) return;
+        // The native broadcast can precede Dormant by one frame. Target only
+        // the original story boss, never replay the room-wide start or gates.
+        var control = falseKnightControl;
+        falseKnightControl = null;
+        control.SendEvent("BATTLE START");
+    }
 
     /// <summary>
     /// Host-client pair for the game objects.
@@ -117,6 +133,7 @@ internal class Entity {
     private PlayMakerFSM _arenaHostMusic, _arenaClientMusic;
     private FsmString _arenaHostCue, _arenaClientCue;
     private string _lastAppliedArenaCue;
+    private FsmState _pendingArenaWaveStart;
 
     /// <summary>
     /// Host-client pair for the sprite animators.
@@ -509,7 +526,52 @@ internal class Entity {
         }
         // StateChanged runs before OnEnter. Hold the normal send locks across
         // both so a parent continuation cannot precede its child activation.
-        _netClient.UpdateManager.RunAtomicUpdate(() => orig(fsm, state));
+        void Enter() {
+            orig(fsm, state);
+            if (Type == EntityType.PrimalAspid && IsNativeAuthority && ReferenceEquals(fsm.ActiveState, state))
+                PublishAspidFlightTarget(state);
+        }
+        if (_pendingArenaWaveStart != null && ReferenceEquals(fsm, _pendingArenaWaveStart.Fsm)) {
+            // Consume before OnEnter: a transition (even a nested one) must
+            // run the next wave's original actions, including its spawn.
+            var restored = _pendingArenaWaveStart;
+            _pendingArenaWaveStart = null;
+            if (fsm.Started && ReferenceEquals(state, restored)) {
+                _netClient.UpdateManager.RunAtomicUpdate(() => WithContinuousActions(state, Enter));
+                return;
+            }
+        }
+        _netClient.UpdateManager.RunAtomicUpdate(Enter);
+    }
+
+    private void PublishAspidFlightTarget(FsmState state) {
+        // A newly released Aspid can enter DistanceFly before the next variable
+        // sample. Merge its actual target into this same reliable state update
+        // while the entry lock is held, after native actions have bound it.
+        foreach (var action in state.Actions) {
+            if (action is not HutongGames.PlayMaker.Actions.DistanceFly fly || !fly.Enabled || fly.target == null) continue;
+            var index = _fsms.Host.FindIndex(f => f != null && ReferenceEquals(f.Fsm, state.Fsm));
+            if (index < 0 || index >= byte.MaxValue) return;
+            var variables = _fsms.Host[index].FsmVariables.GameObjectVariables;
+            var slot = Array.FindIndex(variables, v => ReferenceEquals(v, fly.target));
+            var objects = _fsmSnapshots[index].Objects;
+            if (slot < 0 || slot >= byte.MaxValue || slot >= objects.Length) continue;
+            var key = EntityReferences.Capture(fly.target.Value);
+            var data = new EntityHostFsmData();
+            data.Types.Add(EntityHostFsmData.Type.Objects);
+            data.Objects[(byte)slot] = key;
+            _netClient.UpdateManager.AddEntityHostFsmData(Id, (byte)index, data);
+            objects[slot] = key;
+        }
+    }
+
+    private static void WithContinuousActions(FsmState state, System.Action enter) {
+        var original = state.Actions;
+        var continuous = original.Where(ActionRegistry.IsActionContinuous).ToArray();
+        Logger.Debug($"  Only using actions: {string.Join(", ", continuous.Select(a => a.GetType().ToString()))}");
+        state.Actions = continuous;
+        try { enter(); }
+        finally { state.Actions = original; }
     }
 
     private void OnHostStateChanged(FsmState state) {
@@ -654,6 +716,14 @@ internal class Entity {
             }
             
             addedComponentsString += $" {type}";
+        }
+        if (Type == EntityType.FalseKnight && Object.Host.scene.name == "Crossroads_10_boss") {
+            var controllers = UnityEngine.Object.FindObjectsOfType<PlayMakerFSM>(true).Where(f =>
+                f.gameObject.scene == Object.Host.scene && f.FsmName == "Battle Control").ToArray();
+            if (controllers.Length == 1) {
+                falseKnightBattle = controllers[0];
+                falseKnightControl = Object.Host.LocateMyFSM("FalseyControl");
+            }
         }
         var battleStart = LocalBattleStart.Find(Object.Host, Type);
         if (battleStart != null && !_components.ContainsKey(EntityComponentType.EncounterSummon))
@@ -802,6 +872,7 @@ internal class Entity {
     /// </summary>
     [SuppressMessage("ReSharper", "CompareOfFloatsByEqualityOperator")]
     private void OnUpdate() {
+        if (falseKnightControl != null) RecoverFalseKnightStart();
         arenaReward?.Tick();
         RoarLock?.Tick();
         introCamera?.Tick();
@@ -1228,6 +1299,7 @@ internal class Entity {
             Logger.Warn("Ignored premature Lost Kin corpse activation on live takeover, visit=" + CoopContext.LocalVisit);
             clientActive = false;
         }
+        arenaReward?.BeforeTakeover();
         Object.Client.SetActive(false);
         EntityFsmActions.ForgetActions(Object.Client);
         foreach (var combat in _components.Values.OfType<CombatStateComponent>()) combat.PrepareTakeover();
@@ -1325,15 +1397,16 @@ internal class Entity {
             
             Logger.Debug($"  Setting FSM state: {snapshot.CurrentState}");
             
-            var oldActions = state.Actions;
-            var newActions = oldActions.Where(ActionRegistry.IsActionContinuous).ToArray();
-
-            Logger.Debug($"  Only using actions: {string.Join(", ", newActions.Select(a => a.GetType().ToString()))}");
-
-            // Replace the actions, set the state and reset the actions again
-            state.Actions = newActions;
-            try { fsm.SetState(snapshot.CurrentState); }
-            finally { state.Actions = oldActions; }
+            WithContinuousActions(state, () => fsm.SetState(snapshot.CurrentState));
+            // SetState can enter a dormant wave before PlayMaker's first Start.
+            // Its snapshot already includes the enemy count and cage dispatch.
+            // Filter that same state's startup replay, leaving the FSM intact
+            // between calls and all subsequent entries untouched.
+            if (Type == EntityType.ColosseumManager && fsm.FsmName == "Battle Control" &&
+                !fsm.Fsm.Started && ReferenceEquals(fsm.Fsm.ActiveState, state) &&
+                state.Name.StartsWith("Wave ", StringComparison.Ordinal)) {
+                _pendingArenaWaveStart = state;
+            }
         }
         RestoreRestartFlags();
         // The former replica already received this receipt in its normal

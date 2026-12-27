@@ -27,6 +27,8 @@ public sealed partial class ColosseumProbe {
     // transition for the Geo Pool's SHINY PICKED UP -> Open Gates continuation.
     private IEnumerator SilverRewardFlow() {
         const string receipt = "ore:colosseumSilver";
+        Require(runtime.ShareArenaDefeats == (runtime.Shared && CoopMod.Settings.ShareArenaDefeats),
+            "Silver negotiated trial completion sharing=" + runtime.ShareArenaDefeats);
         var pd = PlayerData.instance;
         var hero = HeroController.instance;
         var initialOre = pd.GetInt("ore");
@@ -87,6 +89,9 @@ public sealed partial class ColosseumProbe {
         }
         flow.Capture("Silver actual waves completed", true); flow.CaptureAuthority(ArenaManager);
         yield return Until(() => ArenaState("Geo Pool") is "Give Shiny?" or "Open Gates", "Silver original reward branch reached", 30);
+        Require(!SilverMimicBottles().Any(b => b.Find("Grub Mimic Top/Grub Mimic") is Transform m &&
+            m.gameObject.activeInHierarchy && m.GetComponent<HealthManager>() is { isDead: false, hp: > 0 }),
+            "Silver wave 20 mimic cannot attack during reward");
         Log("SILVER REWARD state=" + ArenaState("Geo Pool") + " shiny=" + shiny.gameObject.activeInHierarchy +
             " control=" + control.ActiveStateName + " enabled=" + control.enabled + " inspect=" + inspect.ActiveStateName +
             " pdCompleted=" + pd.GetBool("colosseumSilverCompleted") + " ore=" + pd.GetInt("ore") + " receipt=" + ArenaReceipts.Contains(receipt));
@@ -142,12 +147,41 @@ public sealed partial class ColosseumProbe {
         if (role == collector || !HollowConnect.CoopMod.Settings.ShareProgress) {
             yield return Until(() => shiny != null && shiny.gameObject.activeInHierarchy && control.enabled &&
                 control.ActiveStateName == "Idle", "Silver native ore pickup is available on collector " + role, 10);
-            var ground = hero.FindGroundPoint(inspect.transform.position + Vector3.up * 2, true);
+            // Idle can begin at the top of a fling. Inspect the physical trigger
+            // after the body settles, not a stale transform from its launch.
+            var region = inspect.GetComponent<Collider2D>();
+            var body = shiny.GetComponent<Rigidbody2D>();
+            var nextSample = 0f;
+            var stillSince = Time.time;
+            yield return Until(() => {
+                if (Time.time > nextSample) {
+                    nextSample = Time.time + 1;
+                    Log("SILVER DROP " + shiny.position + " v=" + body.velocity + " colliders=" + string.Join(";", Physics2D.OverlapCircleAll(shiny.position, 1)
+                        .Where(c => !c.isTrigger).Select(c => WallPath(c.transform))));
+                }
+                if (body.velocity.sqrMagnitude > .01f || region.bounds.center.y > rewardGround.y + 1) stillSince = Time.time;
+                return Time.time - stillSince > .25f;
+            }, "Silver reward physically settled on arena floor", 8);
+            var center = region.bounds.center;
+            var ground = hero.FindGroundPoint(new Vector3(center.x + region.bounds.extents.x + 2, Mathf.Max(12, center.y + 2), 0), true);
+            Log("SILVER APPROACH region=" + region.bounds + " shiny=" + shiny.position + " ground=" + ground);
             hero.transform.position = ground + Vector3.up * .1f;
             hero.GetComponent<Rigidbody2D>().velocity = Vector2.zero;
             hero.AffectedByGravity(true); Physics2D.SyncTransforms();
-            yield return Until(() => inspect.ActiveStateName == "In Range" && hero.cState.onGround &&
-                hero.isHeroInPosition && hero.CanInspect(), "Silver actual ore inspect range", 10);
+            yield return Until(() => hero.cState.onGround && hero.acceptingInput, "Silver grounded before approach", 5);
+            using (new MonoMod.RuntimeDetour.Hook(typeof(HeroController).GetMethod("LookForInput", BindingFlags.Instance | BindingFlags.NonPublic),
+                new Action<Action<HeroController>, HeroController>((orig, self) => {
+                    orig(self);
+                    if (self.acceptingInput) self.move_input = Mathf.Clamp((region.bounds.center.x - self.transform.position.x) * 3, -1, 1);
+                }))) {
+                yield return Until(() => inspect.ActiveStateName == "In Range" && hero.cState.onGround &&
+                    hero.isHeroInPosition && hero.CanInspect() && Mathf.Abs(hero.transform.position.x - region.bounds.center.x) < .3f,
+                    "Silver actual ore inspect range", 10);
+            }
+            hero.move_input = 0;
+            yield return new WaitForSecondsRealtime(.25f);
+            Log("SILVER INSPECT hero=" + hero.transform.position + " region=" + region.bounds + " state=" + inspect.ActiveStateName);
+            Require(inspect.ActiveStateName == "In Range" && hero.CanInspect(), "Silver inspect stays available after approach");
             yield return Press(InputHandler.Instance.inputActions.up);
             yield return Until(() => pd.GetInt("ore") == initialOre + 1, "Silver real ore pickup increments inventory once", 12);
             if (midPickup) {
@@ -209,9 +243,18 @@ public sealed partial class ColosseumProbe {
         // the original left TransitionPoint; do not teleport across the gate.
         var exitStart = hero.transform.position;
         var leftmost = exitStart.x;
+        var nextExitTrace = 0f;
+        foreach (var blocker in Object.FindObjectsOfType<PlayMakerFSM>(true).Where(f => f.name == "Exit Blocker" && f.gameObject.scene.name == ActiveScene))
+            Log("SILVER BLOCKER " + blocker.FsmName + " state=" + blocker.ActiveStateName + " transitions=" + string.Join(",", blocker.FsmStates.SelectMany(st => st.Transitions).Select(t => t.EventName + ":" + t.ToState)));
         using (new MonoMod.RuntimeDetour.Hook(typeof(HeroController).GetMethod("LookForInput", BindingFlags.Instance | BindingFlags.NonPublic),
             new Action<Action<HeroController>, HeroController>((orig, self) => {
                 orig(self); leftmost = Mathf.Min(leftmost, self.transform.position.x);
+                if (self.transform.position.x < 4 && Time.realtimeSinceStartup > nextExitTrace) {
+                    nextExitTrace = Time.realtimeSinceStartup + 4;
+                    Log("SILVER EXIT TRACE hero=" + self.transform.position + " positioned=" + self.isHeroInPosition +
+                        " gm=" + GameManager.instance.gameState + " colliders=" + string.Join(";", Physics2D.OverlapCircleAll(self.transform.position, 2)
+                        .Where(c => !c.isTrigger || c.GetComponent<TransitionPoint>() != null).Select(c => WallPath(c.transform) + ":" + c.bounds)));
+                }
                 if (self.acceptingInput) self.move_input = -1f;
             }))) {
             yield return Until(() => GameManager.instance.IsInSceneTransition, "Silver physical walk reaches original exit transition", 30);

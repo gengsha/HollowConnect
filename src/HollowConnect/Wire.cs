@@ -22,6 +22,12 @@ public static class Wire {
 
 public sealed class Message : IPacketData {
     internal const int WelcomeBossScaling = 64, WelcomeOrdinaryScaling = 4096;
+    // Older hosts have neither opt-out bit. No additional payload or packet kinds.
+    private const int NoBossDefeats = 8192, NoArenaDefeats = 16384;
+    internal static int EncounterFlags(bool bosses, bool arenas) =>
+        (bosses ? 0 : NoBossDefeats) | (arenas ? 0 : NoArenaDefeats);
+    internal bool SharesBossDefeats => (Value & (1 | NoBossDefeats)) == 1;
+    internal bool SharesArenaDefeats => (Value & (1 | NoArenaDefeats)) == 1;
     internal static int ScalingFlags(bool boss, bool ordinary) =>
         (boss ? WelcomeBossScaling : 0) | (ordinary ? WelcomeOrdinaryScaling : 0);
     internal bool ScalesOrdinaryEnemies => (Value & WelcomeOrdinaryScaling) != 0;

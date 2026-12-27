@@ -162,11 +162,12 @@ internal sealed class BossRoomSynchronizer {
     }
     internal void Receive(EntityNetworkData data) {
         if (data.Type == EntityComponentType.BossCombatScope) {
-            if (CoopContext.LocalWorldOnly) entities.AcceptBossScope(data.Packet.ReadString());
+            if (CoopContext.SeparateBossLayouts) entities.AcceptBossScope(data.Packet.ReadString());
             return;
         }
         if (data.Type == EntityComponentType.DreamWarrior) { warriors.Receive(data); return; }
         if (CoopContext.LocalWorldOnly && data.Type != EntityComponentType.BossSceneComplete) return;
+        if (CoopContext.SeparateBossLayouts && data.Type == EntityComponentType.SceneLayout) return;
         var context = data.Packet.ReadString();
         if (context.Length > 32768) throw new FormatException("Boss context exceeds limit");
         if (data.Type == EntityComponentType.EnemyRoster) roster = context;
@@ -218,21 +219,23 @@ internal sealed class BossRoomSynchronizer {
             }
             if (entities.IsSceneHost && Time.unscaledTime >= next) {
                 next = Time.unscaledTime + 1;
-                if (CoopContext.LocalWorldOnly) {
+                if (CoopContext.SeparateBossLayouts) {
                     var hero = HeroController.instance;
                     if (hero != null && hero.isHeroInPosition && !global::GameManager.instance.IsInSceneTransition) {
                         var scope = entities.CaptureBossScope();
                         if (scope != sentScope) { sentScope = scope; Send(EntityComponentType.BossCombatScope, scope); }
                     }
                 } else {
-                var currentLayout = BossSceneLayout.Capture();
-                if (currentLayout != sentLayout) { sentLayout = currentLayout; Send(EntityComponentType.SceneLayout, currentLayout); }
-                var currentRoster = EnemyRoster.Capture();
-                if (currentRoster != sentRoster) { sentRoster = currentRoster; Send(EntityComponentType.EnemyRoster, currentRoster); }
-                if (!sent && !completionApplied && pending == null && UnityEngine.Object.FindObjectsOfType<BossSceneController>().Any(Owns)) {
-                    var context = TryCaptureContext();
-                    if (context != null) Send(EntityComponentType.BossSceneContext, context);
+                    var currentLayout = BossSceneLayout.Capture();
+                    if (currentLayout != sentLayout) { sentLayout = currentLayout; Send(EntityComponentType.SceneLayout, currentLayout); }
                 }
+                if (!CoopContext.LocalWorldOnly) {
+                    var currentRoster = EnemyRoster.Capture();
+                    if (currentRoster != sentRoster) { sentRoster = currentRoster; Send(EntityComponentType.EnemyRoster, currentRoster); }
+                    if (!sent && !completionApplied && pending == null && UnityEngine.Object.FindObjectsOfType<BossSceneController>().Any(Owns)) {
+                        var context = TryCaptureContext();
+                        if (context != null) Send(EntityComponentType.BossSceneContext, context);
+                    }
                 }
                 if (!defeatReported) {
                     var liveController = UnityEngine.Object.FindObjectsOfType<BossSceneController>(true).FirstOrDefault(Owns);
@@ -277,7 +280,7 @@ internal sealed class BossRoomSynchronizer {
             }
             if (pending != null) {
                 if (controller == null || entities.IsPrivateBossScene(controller.gameObject.scene.name)) {
-                    if (CoopContext.LocalWorldOnly) { pending = null; return; }
+                    if (CoopContext.SeparateBossLayouts) { pending = null; return; }
                     // A late entrant can receive the host's empty post-death
                     // layout before its reliable completion context. Restore
                     // the last live variant long enough for Unity to create a

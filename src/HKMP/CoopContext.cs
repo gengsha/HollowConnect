@@ -15,6 +15,9 @@ public static class CoopContext {
     public static Func<bool> RoomSettingsLocked;
     public static Func<MenuScreen, Action, MenuScreen> HostRoomConfigurationMenu;
     public static bool LocalWorldOnly;
+    public static bool IndependentBossProgress;
+    internal static bool SeparateBossLayouts => LocalWorldOnly || IndependentBossProgress &&
+        !LocalScene.StartsWith("GG_", StringComparison.Ordinal) && !LocalScene.StartsWith("Room_Colosseum_", StringComparison.Ordinal);
     public static Func<string> CaptureBossContext;
     public static Func<string, bool> ApplyBossContext;
     public static Action CommitBossContext;

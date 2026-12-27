@@ -83,6 +83,25 @@ public sealed partial class CoopRuntime : MonoBehaviour {
     private Vector2 deathScroll;
     private float nextPresence, nextProgress;
     private bool readySent, changingScene;
+    private float transitionStarted, nextWaitReminder;
+    private void StartTransitionWait() {
+        transitionStarted = Time.realtimeSinceStartup;
+        nextWaitReminder = transitionStarted + 30;
+    }
+    private bool ExitStalledTransition() {
+        if (!Resetting && !Returning) return false;
+        var now = Time.realtimeSinceStartup;
+        if (now - transitionStarted < 30) return false;
+        if (now >= nextWaitReminder) {
+            nextWaitReminder = now + 15;
+            var stage = Returning ? "回椅" : readySent ? "等待队友重试" : "重试加载";
+            ShowWarpNotice(stage + "超过 30 秒，可继续等待或按 Ctrl + F6 断开联机");
+        }
+        // Do not release a barrier, fake an arrival or cancel a native death.
+        if (!(KeyHeld(KeyCode.LeftControl) || KeyHeld(KeyCode.RightControl)) || !KeyPressed(KeyCode.F6)) return false;
+        api.ClientManager.Disconnect();
+        return true;
+    }
     private bool giveUpRequested;
     private Coroutine benchReturn;
     private Coroutine checkpointReload, teammateWarp;
@@ -320,6 +339,8 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         api.ClientManager.ConnectEvent += OnConnect;
         api.ClientManager.DisconnectEvent += OnDisconnect;
         foreach (var key in ProgressCatalog.Limits.Keys) {
+            // Encounter records have their own native targets and write guards.
+            if (EncounterDefeatCatalog.Find(key) != null) continue;
             var field = typeof(PlayerData).GetField(key, BindingFlags.Instance | BindingFlags.Public);
             if (field != null && (field.FieldType == typeof(bool) || field.FieldType == typeof(int))) fields[key] = field;
         }
@@ -419,6 +440,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         Send(new Message { Kind = Kind.Hello });
     }
     private void OnDisconnect() {
+        CoopContext.IndependentBossProgress = false;
         RestoreQolDreamerSkip();
         var wasObserving = Observing;
         if (wasObserving) observationOffline = true;
@@ -472,6 +494,9 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             protectEntry = (m.Value & 8) != 0;
             // An older Welcome has no opt-out bit and keeps existing behavior.
             ShareCharms = (m.Value & 16) == 0;
+            ShareBossDefeats = m.SharesBossDefeats;
+            ShareArenaDefeats = m.SharesArenaDefeats;
+            CoopContext.IndependentBossProgress = Shared && !ShareBossDefeats;
             bossVictoryRescue = (m.Value & 32) == 0;
             bossHealthScaling = (m.Value & Message.WelcomeBossScaling) != 0;
             CoopContext.ScaleOrdinaryEnemies = m.ScalesOrdinaryEnemies;
@@ -521,6 +546,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             StopSpectating();
             RestoreSpectatorPeers();
             shades.Clear();
+            StartTransitionWait();
             Resetting = true; Down = false; readySent = false; Peers.Clear();
             if (observerWipe) {
                 if (ObservationReturning && observationReturn == null && ObservationAtBench) { retryScene = "Town"; Lock(true); }
@@ -651,6 +677,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
                 if (m.Id == LocalId && Down && m.Serial == downSerial && !Resetting && !Returning) {
                     StopSpectating();
                     encounterEnded = m.Name == "boss-failed" || m.Name == "boss-victory";
+                    StartTransitionWait();
                     giveUpRequested = false; Returning = true; Down = false; shades.Remove(LocalId);
                     if (m.Name == "boss-failed") Notice("Boss房内无人能继续战斗，本场失败，返回自己的复活点");
                     benchReturn = StartCoroutine(ReturnToBench(m));
@@ -691,13 +718,15 @@ public sealed partial class CoopRuntime : MonoBehaviour {
                 }
                 Notice("全队加载完成，重新出发"); break;
             case Kind.ProgressGrant:
-                if (ProgressCatalog.CanShare(m.Key, Shared, ShareCharms) && granted.Merge(m.Key, m.Value)) {
+                if (CanShareProgress(m.Key) && granted.Merge(m.Key, m.Value)) {
+                    // Store the receipt even during entry. Only the safe progress
+                    // tick may apply it, never the packet or a generic bool hook.
+                    if (EncounterDefeatCatalog.Find(m.Key) != null) break;
                     ApplyProgress(m.Key, granted.Get(m.Key));
                     // The prompt is deliberately independent of scene/hero
                     // readiness. A player may be in another room or in a
                     // native transition when the host grants an ability.
-                    var dreamVictory = m.Key == "falseKnightDreamDefeated" || m.Key == "infectedKnightDreamDefeated" || m.Key == "mageLordDreamDefeated";
-                    Notice((dreamVictory ? "共享通关记录：" : "共享能力已获得：") + ProgressName(m.Key));
+                    Notice("共享能力已获得：" + ProgressName(m.Key));
                 }
                 break;
             case Kind.Warp:
@@ -739,6 +768,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             DebugEvent("progress-join-audit", DebugEventSeverity.Info);
         }
         resources.Tick();
+        FinishLocalTrialReward();
         TickLinkedHealth();
         var canNotify = Connected && Playable && !Down && !Resetting && !Returning &&
             !GameManager.instance.isPaused && Time.timeScale > 0 &&
@@ -753,6 +783,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         TickDreamReturnFade();
         RecoverPendingWarpEntry();
         if (!Connected) return;
+        if (ExitStalledTransition()) return;
         TickTeammateStatus();
         TickDamageRanking();
         TickRescueOptions();
@@ -1112,7 +1143,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             if (value) LinkedCharmDenied(); else ForgetLinkedCharm(key);
             return false;
         }
-        if (Connected && ProgressCatalog.CanShare(key, Shared, ShareCharms) && granted.Get(key) == 1) return true;
+        if (Connected && granted.Get(key) == 1 && CanShareProgress(key) && EncounterDefeatCatalog.Find(key) == null) return true;
         // Reject only a *new* local corpse write inconsistent with the live
         // body. Never undo a loaded record or an accepted progress grant.
         if (value && key == "infectedKnightDreamDefeated" && Connected && DreamArena.ContradictsLiveKin() &&
@@ -1131,7 +1162,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             // flag. A previously shared Dreamer must not count a second time.
             return Math.Max(pd.GetInt("guardiansDefeated"), GuardianCount(pd));
         }
-        return Shared && Connected && ProgressCatalog.Limits.TryGetValue(key, out var limit)
+        return Shared && Connected && ProgressCatalog.Limits.TryGetValue(key, out var limit) && EncounterDefeatCatalog.Find(key) == null
             ? Math.Min(limit, ProgressCatalog.Combine(key, value, granted.Get(key))) : value;
     }
     private static int GuardianCount(PlayerData pd) => (pd.GetBool("lurienDefeated") ? 1 : 0) +
@@ -1145,7 +1176,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         if (resourceImported) foreach (var source in CoopMod.Statistics.Resources.Claimed)
             if (offeredResources.Add(source)) Send(new Message { Kind = Kind.ResourceOffer, Key = source });
         foreach (var pair in fields) {
-            if (!ProgressCatalog.CanShare(pair.Key, Shared, ShareCharms)) continue;
+            if (!CanShareProgress(pair.Key)) continue;
             var obj = pair.Value.GetValue(PlayerData.instance);
             var value = obj is bool flag ? (flag ? 1 : 0) : (int)obj;
             // Reapply grants received before the local save/hero finished loading.
@@ -1155,6 +1186,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             offered[pair.Key] = value;
             Send(new Message { Kind = Kind.ProgressOffer, Key = pair.Key, Value = value });
         }
+        CheckEncounterProgress();
         RefreshRoyalCharmCost();
         RefreshStagNest();
         RefreshGuardianCount();
@@ -1165,7 +1197,7 @@ public sealed partial class CoopRuntime : MonoBehaviour {
     }
     private void ApplyProgress(string key, int value) {
         if (GrimmFlames.IsKey(key)) { RefreshGrimmFlames(); return; }
-        if (!Playable || !ProgressCatalog.CanShare(key, Shared, ShareCharms) || !fields.TryGetValue(key, out var field)) return;
+        if (!Playable || !CanShareProgress(key) || !fields.TryGetValue(key, out var field)) return;
         if (ProgressCatalog.IsPickup(key) && !resources.Idle) return;
         progressPickups.Prepare();
         var pd = PlayerData.instance;
@@ -1193,7 +1225,6 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             GameManager.instance.gameMap?.GetComponent<GameMap>()?.SetupMap();
         }
         sceneSaveChanges.ApplyPlayerDataSaveChange(key);
-        DreamVictoryProgress.Refresh(key);
     }
 
     private void RefreshRoyalCharmCost() {
@@ -1252,11 +1283,9 @@ public sealed partial class CoopRuntime : MonoBehaviour {
             retryScene = PlayerData.instance.GetString("respawnScene");
             GameManager.instance.ReadyForRespawn(false);
         }
-        var deadline = Time.realtimeSinceStartup + 30; var warned = false;
         yield return null;
         while (Connected && Session == session && Resetting && CoopContext.Epoch == round &&
             (death != null ? !death.Arrived : UnitySceneManager.GetActiveScene().name != retryScene || !Playable)) {
-            if (!warned && Time.realtimeSinceStartup >= deadline) { warned = true; Notice("重试加载尚未完成，请检查游戏日志"); }
             yield return null;
         }
         checkpointReload = null;
@@ -1295,10 +1324,8 @@ public sealed partial class CoopRuntime : MonoBehaviour {
         // Formal death belongs only to this client. The surviving room's
         // authority/cache and party round remain intact.
         death.Start();
-        var deadline = Time.realtimeSinceStartup + 30; var warned = false;
         yield return null;
         while (Connected && Returning && !death.Arrived) {
-            if (!warned && Time.realtimeSinceStartup >= deadline) { warned = true; Notice("回椅加载尚未完成，请检查游戏日志"); }
             yield return null;
         }
         if (Connected && Returning && !Resetting) {

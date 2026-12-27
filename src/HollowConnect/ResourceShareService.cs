@@ -91,12 +91,13 @@ internal sealed class ResourceShareService : IDisposable {
     }
     private void PreserveLocalResource(Action<SaveManager, ushort, byte[]> orig, SaveManager manager, ushort index, byte[] value) {
         var mapping = SaveDataMapping.Instance;
-        // Charm ownership belongs to the opt-in, monotonic progress ledger.
-        // Full-save/incremental replay must not bypass its room rule.
+        // Full-save and incremental replay use internal setters, even before
+        // Welcome. Only the progress services can apply these fields safely.
         if (mapping.PlayerDataIndices.TryGetValue(index, out var name) &&
             (ResourceCatalog.PreservesPlayerData(name) || ProgressCatalog.IsPickup(name) ||
-             ProgressCatalog.IsMapPurchase(name) || name == "charmsOwned")) return;
-        if (mapping.PersistentBoolIndices.TryGetValue(index, out var item) && ResourceCatalog.PreservesPersistent(item.SceneName, item.Id)) return;
+             ProgressCatalog.IsMapPurchase(name) || name == "charmsOwned" || EncounterDefeatCatalog.PreservesPlayerData(name))) return;
+        if (mapping.PersistentBoolIndices.TryGetValue(index, out var item) &&
+            (ResourceCatalog.PreservesPersistent(item.SceneName, item.Id) || EncounterDefeatCatalog.PreservesPersistent(item.SceneName, item.Id))) return;
         orig(manager, index, value);
     }
     internal void ResetConnection() {
@@ -527,14 +528,8 @@ internal sealed class ResourceShareService : IDisposable {
                 if (fragments >= 3) pd.AddToMaxMPReserve(33);
                 break;
         }
-        // Arena completion is progression that gates later trials. It is safe
-        // to mirror that flag for a shared completion, while ordinary pickup
-        // flags remain local so the original object/FSM stays available and
-        // its later positive write can still be suppressed by the ledger.
-        if (source.PlayerFlag != null && source.Id.IndexOf(":colosseum", StringComparison.Ordinal) >= 0) {
-            pd.SetBool(source.PlayerFlag, true);
-            RepairColosseumRegistrations(pd);
-        }
+        // A notch/ore receipt alone is not evidence that the remote player
+        // cleared a trial. EncounterDefeatProgress owns that separate decision.
     }
     internal static void RepairColosseumRegistrations(PlayerData pd) {
         ColosseumProgress.RepairRegistrations(pd.GetBool, key => {

@@ -973,8 +973,14 @@ internal class AnimationManager {
         // Get the player object corresponding to this ID
         var playerObject = _playerManager.GetPlayerObject(id);
 
+        // A disconnect or room change may be processed before the queued
+        // death packet. Never finish a stale animation on a replacement hero.
+        if (playerObject == null) yield break;
+        bool StillPresent() => playerObject != null && _playerManager.GetPlayerObject(id) == playerObject;
+
         // Get the sprite animator and start playing the Death animation
         var animator = playerObject.GetComponent<tk2dSpriteAnimator>();
+        if (animator == null || animator.GetClipByName("Death") == null) yield break;
         animator.Stop();
         animator.PlayFromFrame("Death", 0);
 
@@ -984,6 +990,7 @@ internal class AnimationManager {
         // After half a second we want to throw out the nail (as defined in the FSM)
         yield return new WaitForSeconds(0.5f);
 
+        if (!StillPresent() || HeroController.instance == null) yield break;
         // Calculate the duration remaining until the death animation is finished
         var remainingDuration = deathAnimationDuration - 0.5f;
 
@@ -1020,6 +1027,7 @@ internal class AnimationManager {
         // Wait for the remaining duration of the death animation
         yield return new WaitForSeconds(remainingDuration);
 
+        if (!StillPresent() || heroDeathAnimFsm == null) yield break;
         // Now we can disable the player object so it isn't visible anymore
         playerObject.SetActive(false);
 

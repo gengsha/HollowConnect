@@ -11,6 +11,8 @@ namespace HollowConnect;
 public sealed class Settings {
     public bool ShareProgress = true;
     public bool ShareCharms = true;
+    public bool ShareBossDefeats = true;
+    public bool ShareArenaDefeats = true;
     public bool LinkedHealth = false;
     public int LinkedHealthBonusMasks = 2;
     public bool OffscreenNames = true;
@@ -48,11 +50,11 @@ public sealed partial class CoopMod : Mod, IGlobalSettings<Settings>, ILocalSett
     public static CoopMod Instance;
     public static Settings Settings = new Settings();
     public static DeathStatistics Statistics = new DeathStatistics();
-    public const string Version = "0.3.5";
+    public const string Version = "0.3.6-rc1";
     // HKMP truncates addon versions to ten characters. Keep the wire revision
     // inside that limit, including candidate builds with a longer display name.
-    // Welcome.Y now carries an independent ordinary-enemy factor.
-    public const string NetworkVersion = "0.3.5";
+    // Both peers must honor the host's two encounter-sharing options.
+    public const string NetworkVersion = "0.3.6-rc1";
     public CoopMod() : base("HollowConnect") { Instance = this; }
     public override string GetVersion() => Version;
     public override List<(string, string)> GetPreloadNames() => new List<(string, string)> {
@@ -82,6 +84,8 @@ public sealed partial class CoopMod : Mod, IGlobalSettings<Settings>, ILocalSett
     public List<IMenuMod.MenuEntry> GetMenuData(IMenuMod.MenuEntry? toggle) => GuardRoomSettings(new List<IMenuMod.MenuEntry> {
         new IMenuMod.MenuEntry("共享永久进度（房主）", new[]{"关闭", "开启"}, "默认开启，开房前设置。关闭后普通怪、机关、奖励与剧情各自推进，只保留同房 Boss 合作及队友位置；传送、救援按各自开关。开启时能力和列出的资源、世界标记共享，骨钉升级及矿石消费各自计算。", i=>Settings.ShareProgress=i==1, ()=>Settings.ShareProgress?1:0),
         new IMenuMod.MenuEntry("共享护符（房主）", new[]{"关闭", "开启"}, "开房前设置，仅在共享永久进度开启时生效。共享护符获得状态；护符槽仍按原规则共享，装备各自独立。", i=>Settings.ShareCharms=i==1, ()=>Settings.ShareCharms?1:0),
+        new IMenuMod.MenuEntry(BossDefeatsOption, new[]{"关闭", "开启"}, "需要共享永久进度。补齐指定世界 Boss 和梦境首胜记录，不共享神居成绩。关闭后仍可同场合作，胜利救援独立设置。", i=>Settings.ShareBossDefeats=i==1, ()=>Settings.ShareBossDefeats?1:0),
+        new IMenuMod.MenuEntry(ArenaDefeatsOption, new[]{"关闭", "开启"}, "需要共享永久进度。补齐指定封门战斗和竞技场三档试炼的通关记录。护符槽和苍白矿石仍按来源共享，吉欧各自获得。", i=>Settings.ShareArenaDefeats=i==1, ()=>Settings.ShareArenaDefeats?1:0),
         new IMenuMod.MenuEntry("屏外队友方位", new[]{"关闭", "开启"}, "显示屏外队友名字和箭头；其他房间显示房间名。", i=>Settings.OffscreenNames=i==1, ()=>Settings.OffscreenNames?1:0),
         new IMenuMod.MenuEntry(ObservationOptionName, new[]{"关闭", "开启"}, "Beta 功能，默认关闭。开启后落地按 " + Settings.ObserveKey + " 观看同房存活队友，再按返回德特茅斯长椅并保持联机；" + Settings.SelectTeammateKey + " 切换观战队友。观战本体退出战斗，不受伤、不碰撞；无同房存活队友时自动回椅。暂停只打开菜单。", i=>Settings.VoluntaryObservation=i==1, ()=>Settings.VoluntaryObservation?1:0),
         OpacityMenuEntry(),

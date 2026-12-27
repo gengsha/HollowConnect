@@ -196,7 +196,9 @@ public sealed class DeathProbe : MonoBehaviour {
         var manager = Field<EntityManager>(engine.ClientManager, "_entityManager");
         yield return Until(() => manager.IsSceneHostDetermined && runtime.Peers.Count == 1, "scene authority and peer known");
         yield return FeedbackOrdering();
-        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_DEATH_DISCONNECT") == "1") {
+        if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_DEATH_DISCONNECT") == "down") {
+            yield return DisconnectWhileDown(manager);
+        } else if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_DEATH_DISCONNECT") is "1" or "timeout") {
             yield return DisconnectDeath(manager);
         } else if (scene.StartsWith("Room_Colosseum_") || scene == "Room_Final_Boss_Core" || scene == "Dream_Final_Boss") {
             yield return ExceptionDeath();
@@ -222,12 +224,55 @@ public sealed class DeathProbe : MonoBehaviour {
         yield return new WaitForSecondsRealtime(1.3f);
         Require(!Object.FindObjectsOfType<ParticleSystem>().Any(p => p.name == "HollowConnect down particles"), "one-shot native particles clean up");
     }
+    // Distinguish an unaccepted rescue shade from an F6 death already owned by the game.
+    // Only round-trip the mod's local save data in memory; ProbeMod keeps disk saves blocked.
+    private IEnumerator DisconnectWhileDown(EntityManager manager) {
+        var pd = PlayerData.instance;
+        if (host) {
+            yield return Until(() => runtime.Peers.Values.Any(p => p.Life == HollowConnect.Core.Life.Down),
+                "host received guest down before departure");
+            Flag("host.saw-down");
+            yield return Until(() => runtime.Peers.Count == 0 && Has("guest.offline-checked"), "guest removed after shade disconnect");
+            Require(manager.IsSceneHost && In(scene) && !runtime.Resetting && Hkmp.CoopContext.Epoch == 0 &&
+                pd.GetInt("geo") == 123 && pd.GetInt("geoPool") == 0, "survivor keeps room, round and private geo");
+            yield break;
+        }
+        var name = Field<string>(runtime, "localName");
+        var before = CoopMod.Statistics.Get(name);
+        var checkpoint = pd.GetString("respawnScene");
+        Die();
+        yield return Until(() => runtime.Down && Has("host.saw-down"), "both endpoints observed pending rescue");
+        Require(!runtime.Returning && !runtime.Resetting && !string.IsNullOrEmpty(name), "no formal death or wipe accepted");
+        engine.ClientManager.Disconnect();
+        yield return Until(() => !runtime.Connected && !runtime.Down && HeroController.instance.acceptingInput &&
+            HeroController.instance.GetComponent<Rigidbody2D>().simulated && !HeroController.instance.GetComponent<Renderer>().forceRenderingOff &&
+            GameCameras.instance.cameraController.mode != CameraController.CameraMode.FROZEN, "offline hero visible and controllable");
+        yield return new WaitForSecondsRealtime(2);
+        Require(In(scene) && !clips.Contains("Death") && pd.GetInt("health") > 0 && pd.GetInt("geo") == 456 &&
+            pd.GetInt("geoPool") == 0 && pd.GetString("shadeScene") == "" && pd.GetString("respawnScene") == checkpoint,
+            "unaccepted death does not charge geo, create a shade or change checkpoint");
+        var json = Newtonsoft.Json.JsonConvert.SerializeObject(CoopMod.Instance.OnSaveLocal());
+        CoopMod.Instance.OnLoadLocal(Newtonsoft.Json.JsonConvert.DeserializeObject<HollowConnect.Core.DeathStatistics>(json));
+        Require(CoopMod.Statistics.Get(name) == before + 1, "one down survives local settings round-trip in memory");
+        Flag("guest.offline-checked");
+    }
     private IEnumerator DisconnectDeath(EntityManager manager) {
         if (!host) {
             Die(); yield return Until(() => runtime.Down, "down before disconnect death");
             var pressed = false; runtime.KeyPressed = key => key == KeyCode.F6 && !pressed && (pressed = true);
             yield return Until(() => runtime.Returning && HeroController.instance.heroDeathPrefab.activeSelf, "formal death accepted before disconnect");
-            engine.ClientManager.Disconnect(); runtime.KeyPressed = _ => false; Flag("guest.native-disconnected");
+            if (Environment.GetEnvironmentVariable("HOLLOWCONNECT_DEATH_DISCONNECT") == "timeout") {
+                runtime.KeyHeld = key => key == KeyCode.LeftControl;
+                runtime.KeyPressed = key => key == KeyCode.F6;
+                yield return null; yield return null;
+                Require(runtime.Connected && runtime.Returning, "early disconnect shortcut ignored");
+                // Advance only the local wait clock, not the native death animation.
+                typeof(CoopRuntime).GetField("transitionStarted", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(runtime, Time.realtimeSinceStartup - 31);
+                yield return Until(() => !runtime.Connected, "stalled bench shortcut disconnects safely");
+                runtime.KeyHeld = Input.GetKey;
+            } else engine.ClientManager.Disconnect();
+            runtime.KeyPressed = _ => false; Flag("guest.native-disconnected");
             yield return Until(() => In(benchScene) && !runtime.Returning && !runtime.Resetting &&
                 GameCameras.instance.cameraController.mode != CameraController.CameraMode.FROZEN, "accepted native death finishes after disconnect", 70);
             Require(clips.Contains("Death") && PlayerData.instance.GetInt("geoPool") == 456 &&

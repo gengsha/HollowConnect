@@ -34,7 +34,7 @@ public sealed partial class ColosseumProbe {
     }
     private IEnumerator ColosseumEntranceChecks() {
         DumpEntrance();
-        if (testCase is "entrance-late" or "entrance-live") {
+        if (testCase is "entrance-late" or "entrance-live" || WaveTransferCase) {
             if (testCase == "entrance-live") {
                 if (role == first) yield return Until(() => Has((host ? "guest" : "host") + ".arena-ready"), "second entrant is in corridor before first entry");
                 else yield return Until(() => Has(first + ".native-wave"), "first entrant starts waves while second waits outside");
@@ -71,6 +71,10 @@ public sealed partial class ColosseumProbe {
                     .Any(c => WallCollider(c) && !Physics2D.GetIgnoreCollision(body, c))),
                 "both shared walls retain solid collision with the local knight after entry");
             SaveWallObservation("physical-entry");
+            if (WaveTransferCase) {
+                yield return WaveTransfer();
+                yield break;
+            }
             var deadlineNext = Time.realtimeSinceStartup + (trial == "Gold" ? 240 : 30);
             var targetWave = trial == "Gold" ? "Wave 30" : "Wave 3";
             while (ArenaState("Battle Control") != targetWave && Time.realtimeSinceStartup < deadlineNext) {

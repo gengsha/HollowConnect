@@ -101,6 +101,7 @@ internal static class Program {
         ResourceClaimsTests.Register(Test);
         DebugDiagnosticsTests.Register(Test);
         BossVictoryRecoveryTests.Register(Test);
+        EncounterDefeatTests.Register(Test);
         SettlementDeliveryTests.Register(Test);
         RescueRulesTests.Register(Test);
         RescueAnchorTests.Register(Test);
@@ -611,9 +612,14 @@ internal static class Program {
         Test("all progression keys exist in this game build", () => {
             foreach (var pair in ProgressCatalog.Limits) {
                 if (GrimmFlames.IsKey(pair.Key)) continue; // Validated source masks, not native PlayerData fields.
-                var field = typeof(PlayerData).GetField(pair.Key);
+                var encounter = EncounterDefeatCatalog.Find(pair.Key);
+                if (encounter?.IsPersistent == true) {
+                    Check(pair.Value == 1 && pair.Key == ":battle:" + encounter.Scene + "/" + encounter.Target, pair.Key);
+                    continue;
+                }
+                var field = typeof(PlayerData).GetField(encounter?.Target ?? pair.Key);
                 Check(field != null, "missing " + pair.Key);
-                Check(field.FieldType == (pair.Value == 1 ? typeof(bool) : typeof(int)), "wrong type " + pair.Key);
+                Check(field.FieldType == (pair.Value == 1 && encounter?.Record != EncounterRecord.DreamWarrior ? typeof(bool) : typeof(int)), "wrong type " + pair.Key);
             }
         });
         Test("progress union survives duplicates and random ordering", () => {

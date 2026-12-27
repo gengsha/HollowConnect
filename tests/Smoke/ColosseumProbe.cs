@@ -137,9 +137,10 @@ public sealed partial class ColosseumProbe : MonoBehaviour {
         if (testCase == "network") gameObject.AddComponent<ColosseumNetworkMetrics>().Initialize(engine, root, role);
         Field<Hkmp.Game.Settings.ModSettings>(engine.ClientManager, "_modSettings").AuthKey = Hkmp.Util.AuthUtil.GenerateAuthKey();
         CoopMod.Settings.ShareProgress = Environment.GetEnvironmentVariable("HOLLOWCONNECT_COLOSSEUM_SHARE") != "0";
+        CoopMod.Settings.ShareArenaDefeats = Environment.GetEnvironmentVariable("HOLLOWCONNECT_COLOSSEUM_SHARE_CLEARS") != "0";
         CoopMod.Settings.Rescue = true; CoopMod.Settings.EntryProtection = true;
-        if (testCase == "air-rescue") {
-            // The native rescue fixture requires individual health. A player's
+        if (testCase == "air-rescue" || WaveTransferCase) {
+            // The personal death fixtures require individual health. A player's
             // persisted linked-health preference intentionally disables rescue.
             CoopMod.Settings.LinkedHealth = false; CoopMod.Settings.RescueLimit = 0;
             CoopMod.Settings.SpectateAfterExhaustion = false; CoopMod.Settings.VoluntaryObservation = false;
@@ -211,6 +212,7 @@ public sealed partial class ColosseumProbe : MonoBehaviour {
         else if (WallCase) yield return ObserveColosseumWalls();
         if (testCase == "lifecycle") yield return CheckpointLifecycle();
         if (testCase != "native") yield return ProbeShutdown.Run(engine, root, role);
+        if (trial == "Gold" && testCase == "entrance-control") CheckGoldControlExit();
         Log("FINAL PASS colosseum " + testCase); Flag(role + ".done");
     }
     private PlayMakerFSM Dialogue => Object.FindObjectsOfType<PlayMakerFSM>(true).Single(f => f.name == "Text YN" && f.FsmName == "Dialogue Page Control");

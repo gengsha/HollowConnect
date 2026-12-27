@@ -57,13 +57,15 @@ internal class EntityManager {
     private readonly HashSet<ulong> _localWorldIds = new();
     private readonly HashSet<string> _privateBossScenes = new();
     private HashSet<ulong> _bossScope;
-    internal bool IsPrivateBossScene(string scene) => CoopContext.LocalWorldOnly && _privateBossScenes.Contains(scene) &&
+    private static bool UsesBossScope(EntityType type) => CoopContext.LocalWorldOnly ||
+        BossDefeatSignals.IsBoss(type) || EntityRegistry.IsBossSupport(type);
+    internal bool IsPrivateBossScene(string scene) => CoopContext.SeparateBossLayouts && _privateBossScenes.Contains(scene) &&
         !_entities.Values.Any(e => e.SourceScene == scene && BossDefeatSignals.IsBoss(e.Type));
     internal bool HasSharedBoss => _entities.Values.Any(e => BossDefeatSignals.IsBoss(e.Type));
     internal string CaptureBossScope() => Newtonsoft.Json.JsonConvert.SerializeObject(
         _entities.Keys.Concat(_retiredIds).Where(id => (id >> 63) == 0).OrderBy(id => id).ToArray());
     internal void AcceptBossScope(string json) {
-        if (!CoopContext.LocalWorldOnly || IsSceneHost || json.Length > 32768) return;
+        if (!CoopContext.SeparateBossLayouts || IsSceneHost || json.Length > 32768) return;
         var ids = Newtonsoft.Json.JsonConvert.DeserializeObject<ulong[]>(json);
         if (ids == null || ids.Length > 2048 || ids.Any(id => id == 0 || (id >> 63) != 0)) return;
         var additions = _bossScope != null && ids.Any(id => !_bossScope.Contains(id));
@@ -80,7 +82,7 @@ internal class EntityManager {
         // Different local progression can legitimately select different
         // boss/defeated scenes. Release unmatched native bosses instead of
         // forcing the authority's world layout or leaving them dormant.
-        var local = _entities.Values.Where(e => (e.Id >> 63) == 0 && !_bossScope.Contains(e.Id)).ToArray();
+        var local = _entities.Values.Where(e => (e.Id >> 63) == 0 && UsesBossScope(e.Type) && !_bossScope.Contains(e.Id)).ToArray();
         foreach (var entity in local) {
             _localWorldIds.Add(entity.Id);
             if (BossDefeatSignals.IsBoss(entity.Type)) _privateBossScenes.Add(entity.SourceScene);
@@ -233,7 +235,7 @@ internal class EntityManager {
     public void SpawnEntity(EntitySpawn spawn) {
         if (spawn.SceneName != CoopContext.LocalScene || spawn.Visit != CoopContext.LocalVisit || spawn.Epoch != CoopContext.Epoch) return;
         if (_retiredIds.Contains(spawn.Id)) return;
-        if (CoopContext.LocalWorldOnly && _localWorldIds.Contains(spawn.SourceId)) return;
+        if (CoopContext.SeparateBossLayouts && _localWorldIds.Contains(spawn.SourceId)) return;
         if (!IsSceneHostDetermined) { DeferSpawn(spawn); return; }
         if (_entities.TryGetValue(spawn.Id, out var existing)) {
             if (existing.Type != spawn.SpawnedType) Logger.Error($"Spawn identity/type mismatch: {spawn.Id}");
@@ -658,7 +660,10 @@ internal class EntityManager {
                     }
                     
                     var createAction = fsm.GetFirstAction<CreateObject>("Init");
-                    if (createAction == null) return new[] { fsm.gameObject };
+                    // Reconnecting rescans the same native cages. The first pass
+                    // consumed and disabled Init's one-shot spawn. Replaying it
+                    // replaces the stored enemy and can reuse a dead wave's ID.
+                    if (createAction == null || !createAction.Enabled) return new[] { fsm.gameObject };
                     EntityFsmActions.ApplyNetworkDataFromAction(null, createAction);
 
                     createAction.Enabled = false;
@@ -696,8 +701,8 @@ internal class EntityManager {
             .OrderBy(obj => StablePath(obj.transform), StringComparer.Ordinal).ToArray();
 
         foreach (var obj in objectsToCheck) {
-            if (CoopContext.LocalWorldOnly && !IsSceneHost && _bossScope != null && EntityRegistry.TryGetEntry(obj, out var scopedEntry) &&
-                !_bossScope.Contains(EntityIdentity.Static(obj, scopedEntry.Type))) {
+            if (CoopContext.SeparateBossLayouts && !IsSceneHost && _bossScope != null && EntityRegistry.TryGetEntry(obj, out var scopedEntry) &&
+                UsesBossScope(scopedEntry.Type) && !_bossScope.Contains(EntityIdentity.Static(obj, scopedEntry.Type))) {
                 if (BossDefeatSignals.IsBoss(scopedEntry.Type)) _privateBossScenes.Add(obj.scene.name);
                 continue;
             }

@@ -31,6 +31,15 @@ internal static class BossVictoryRecoveryTests {
             Check(!Down(party, 2, 1)); Check(Down(party, 2, 2));
             Check(!recovery.Revive(party, 2, 0, token, 2, "Boss", 9, 102, out _));
         });
+        test("overlapping victories settle the same rescue without granting twice", () => {
+            var party = Party(); Down(party, 2); var recovery = new BossVictoryRecovery();
+            var first = Open(recovery); var second = Open(recovery);
+            Check(recovery.Revive(party, 2, 0, first, 1, "Boss", 9, 101, out _));
+            Check(!recovery.Revive(party, 2, 0, second, 2, "Boss", 9, 101, out _) && !recovery.IsSettled(second, 2));
+            Check(!recovery.Revive(party, 2, 0, second, 1, "Boss", 8, 101, out _) && !recovery.IsSettled(second, 2));
+            Check(!recovery.Revive(party, 2, 0, second, 1, "Boss", 9, 101, out _) && recovery.IsSettled(second, 2));
+            Check(party.Members[2].LifeVersion == 2 && !recovery.IsSettled(second, 1));
+        });
         test("boss victory accepts a Down arriving after the authority victory report", () => {
             var party = Party(); var recovery = new BossVictoryRecovery(); var token = Open(recovery);
             Check(!recovery.Revive(party, 2, 0, token, 1, "Boss", 9, 100, out _));

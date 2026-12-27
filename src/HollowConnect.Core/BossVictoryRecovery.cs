@@ -13,7 +13,7 @@ public sealed class BossVictoryRecovery {
         internal string Scene;
         internal double Expires;
         internal Dictionary<ushort, uint> Visits;
-        internal readonly HashSet<ushort> Used = new HashSet<ushort>();
+        internal readonly Dictionary<ushort, uint> Revived = new Dictionary<ushort, uint>();
         internal readonly HashSet<ushort> Settled = new HashSet<ushort>();
     }
     private readonly Dictionary<uint, Victory> victories = new Dictionary<uint, Victory>();
@@ -31,11 +31,21 @@ public sealed class BossVictoryRecovery {
         survivor = 0;
         if (!victories.TryGetValue(token, out var victory) || victory.Round != round || victory.Scene != scene ||
             now > victory.Expires || victory.Settled.Contains(id) || !victory.Visits.TryGetValue(id, out var expected) || expected != visit) return false;
+        // Two distinct reports can race the same Down. Settle the later request
+        // without granting another revive or treating an unrelated Alive as proof.
+        if (!party.Resetting && party.Round == round && party.Members.TryGetValue(id, out var member) &&
+            member.Life == Life.Alive && member.DownSerial == serial && member.Scene == scene &&
+            victories.Values.Any(v => v.Round == round && v.Scene == scene && v.Expires >= now &&
+                v.Visits.TryGetValue(id, out var priorVisit) && priorVisit == visit &&
+                v.Revived.TryGetValue(id, out var priorSerial) && priorSerial == serial)) {
+            victory.Settled.Add(id);
+            return false;
+        }
         foreach (var participant in victory.Visits.OrderBy(p => p.Key)) {
-            if (participant.Key == id || victory.Used.Contains(participant.Key) ||
+            if (participant.Key == id || victory.Revived.ContainsKey(participant.Key) ||
                 occupiesVisit != null && !occupiesVisit(participant.Key, participant.Value) ||
                 !party.ReviveAfterBoss(id, round, serial, scene, participant.Key, now)) continue;
-            survivor = participant.Key; victory.Used.Add(id); victory.Settled.Add(id); return true;
+            survivor = participant.Key; victory.Revived.Add(id, serial); victory.Settled.Add(id); return true;
         }
         return false;
     }

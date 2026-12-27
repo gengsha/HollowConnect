@@ -42,7 +42,7 @@ public sealed partial class ProgressProbe {
         // still uses the untouched native spirit/return FSM and UDP transport.
         foreach (var key in new[] { "falseKnightDreamDefeated", "mageLordDreamDefeated", "infectedKnightDreamDefeated",
             "whiteDefenderDefeated", "greyPrinceDefeated", "killedFalseKnight", "falseKnightDefeated", "killedMageLord",
-            "mageLordDefeated", "killedInfectedKnight", "infectedKnightDefeated", "killedDungDefender", "defeatedDungDefender",
+            "mageLordDefeated", "killedInfectedKnight", "killedDungDefender", "defeatedDungDefender",
             "dungDefenderEncounterReady", "brettaRescued", "zoteDefeated" }) pd.SetBool(key, true);
         pd.SetBool("dungDefenderSleeping", true); pd.SetInt("whiteDefenderDefeats", 1); pd.SetInt("greyPrinceDefeats", 1);
         if (KeyEssenceMode == "shade-soul") pd.SetBool("gaveSlykey", true); // Shop stock prerequisite; Elegant Key is still purchased natively.

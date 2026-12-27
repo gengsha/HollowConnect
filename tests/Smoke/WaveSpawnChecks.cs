@@ -20,6 +20,7 @@ public sealed partial class ProgressProbe {
         var authority = cycle ? !host : host;
         var initiator = WaveSpawnCase == "host" ? host : !authority;
         yield return Until(() => runtime.Peers.Count == 1 && AliveScene("Town"), "both peers ready", 25);
+        if (Has(role + ".failed")) yield break;
         if (!authority) yield return Until(() => Has("wave.outside"), "authority in scene first", 25);
         PlayMakerFSM battle = null;
         PlayMakerFSM[] gates = null;
@@ -94,5 +95,16 @@ public sealed partial class ProgressProbe {
             "native End, zero remaining and all gate colliders open", 15);
         if (host) ResourceCheck(killed.Count == counts.Sum(), "all staged enemies killed once");
         yield return ResourceBarrier("waves-end");
+        if (System.Environment.GetEnvironmentVariable("HOLLOWCONNECT_WAVE_PERSISTENCE") == "1") {
+            var item = battle.GetComponent<PersistentBoolItem>();
+            ResourceCheck(item != null && !item.semiPersistent, "native permanent wave item on " + battle.name);
+            var key = new PersistentBoolData { sceneName = scene, id = battle.name };
+            Mark($"WAVE receipt {item.persistentBoolData.sceneName}/{item.persistentBoolData.id}, active={item.persistentBoolData.activated}");
+            Enter("Town");
+            yield return Until(() => AliveScene("Town"), "native wave room exit");
+            ResourceCheck(SceneData.instance.FindMyState(key) is { activated: true, semiPersistent: false },
+                "native permanent wave receipt after exit " + scene + "/" + key.id);
+            yield return ResourceBarrier("waves-persistent");
+        }
     }
 }

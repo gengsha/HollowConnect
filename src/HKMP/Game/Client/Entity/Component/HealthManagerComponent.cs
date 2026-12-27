@@ -248,6 +248,10 @@ internal class HealthManagerComponent : EntityComponent {
             _receivedRevision = revision; _dead = true; _hp = 0; _known = true;
             if (_healthManager.Host != null) {
                 _healthManager.Host.hp = 0; _healthManager.Host.isDead = true;
+                if (!CoopContext.Resetting && BossDefeatSignals.RecordsDefenderKill(_entityType, CoopContext.LocalScene,
+                        _healthManager.Host.gameObject.scene.name, alreadyInSceneUpdate) && PlayerData.instance != null &&
+                    !PlayerData.instance.GetBool("killedDungDefender"))
+                    PlayerData.instance.SetBool("killedDungDefender", true);
                 EntityPersistence.SaveTerminalDeath(_healthManager.Host);
                 _healthManager.Host.SendDeathEvent();
                 _healthManager.Host.gameObject.SetActive(false);

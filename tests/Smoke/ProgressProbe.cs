@@ -61,6 +61,7 @@ public sealed partial class ProgressProbe : MonoBehaviour {
         if (!ready()) {
             Mark("FAIL " + name); Flag(role + ".failed");
             if (SkinCompatibilityCase) throw new TimeoutException("Skin compatibility prerequisite: " + name);
+            if (EncounterMode != null) throw new TimeoutException("Encounter " + EncounterMode + " in " + Scenes.GetActiveScene().name + ": " + name);
             if (LinkedHealthCase) throw new TimeoutException("Linked health prerequisite: " + name);
             if(SimpleKeyCase) {
                 Mark("KEY WAIT keys="+PlayerData.instance.GetInt("simpleKeys")+" legacyWaterwaysKey="+PlayerData.instance.GetBool("hasWaterwaysKey"));
@@ -94,13 +95,23 @@ public sealed partial class ProgressProbe : MonoBehaviour {
         HeroController.instance.acceptingInput && !HeroController.instance.cState.transitioning &&
         HeroController.instance.transitionState == GlobalEnums.HeroTransitionState.WAITING_TO_TRANSITION;
     private void Enter(string scene) => GameManager.instance.BeginSceneTransition(new GameManager.SceneLoadInfo {
-        SceneName = scene, EntryGateName = scene == "Crossroads_47" ? "right1" : "left1", Visualization = GameManager.SceneLoadVisualizations.Default,
+        SceneName = scene, EntryGateName = scene == "Crossroads_47" || (scene == "Waterways_05" && EncounterMode != null) ? "right1" : "left1",
+        Visualization = GameManager.SceneLoadVisualizations.Default,
         WaitForSceneTransitionCameraFade = true
     });
     private void Freeze() {
         var hero = HeroController.instance; hero.takeNoDamage = true;
         hero.AffectedByGravity(false); hero.GetComponent<Rigidbody2D>().velocity = Vector2.zero;
     }
+    // Freeze clears velocity for one frame. During long waits a controller
+    // can still walk a hidden client back through its entry gate.
+    private static IDisposable HoldHorizontalInput(string room) =>
+        new MonoMod.RuntimeDetour.Hook(typeof(HeroController).GetMethod("LookForInput", ResourcePrivate),
+            new Action<Action<HeroController>, HeroController>((orig, hero) => {
+                orig(hero);
+                if (GameManager.instance.sceneName == room && !GameManager.instance.IsInSceneTransition)
+                    hero.move_input = 0;
+            }));
     private bool VisiblePeer() => Field<Dictionary<ushort, ClientPlayerData>>(engine.ClientManager, "_playerData").Values.Any(p =>
         p.IsInLocalScene && p.PlayerObject != null && p.PlayerObject.activeInHierarchy &&
         p.PlayerObject.GetComponent<Renderer>().enabled && !p.PlayerObject.GetComponent<Renderer>().forceRenderingOff &&
@@ -262,6 +273,11 @@ public sealed partial class ProgressProbe : MonoBehaviour {
                 orig(gm, additive);
             };
         CoopMod.Settings.ShareProgress = !ProgressAuditDisabled; CoopMod.Settings.EntryProtection = false;
+        if (EncounterMode != null) {
+            CoopMod.Settings.ShareBossDefeats = host == ExpectBosses;
+            CoopMod.Settings.ShareArenaDefeats = host == ExpectArenas;
+            CoopMod.Settings.LinkedHealth = false;
+        }
         if (ShortcutCase) {
             CoopMod.Settings.BossDamageRanking = host;
             CoopMod.Settings.SelectTeammateKey = KeyCode.F7;
@@ -301,7 +317,7 @@ public sealed partial class ProgressProbe : MonoBehaviour {
             }
         }
         GameManager.instance.profileID = 99;
-        if (PackCompatibilityCase || WaveSpawnCase != null) {
+        if (PackCompatibilityCase || WaveSpawnCase != null || EncounterMode != null) {
             pd.SetInt("respawnType", 0);
             CoopMod.Settings.ShareCharms = true;
             CoopMod.Settings.LinkedHealth = Environment.GetEnvironmentVariable("HOLLOWCONNECT_PACK_LINKED") == "1";
@@ -309,12 +325,15 @@ public sealed partial class ProgressProbe : MonoBehaviour {
         } else GameManager.instance.StartCoroutine(GameManager.instance.RunContinueGame());
         yield return Until(() => HeroController.instance != null && HeroController.instance.isHeroInPosition && !GameManager.instance.IsInSceneTransition && Scenes.GetActiveScene().name == "Town", "fresh unsaved hero");
         if (Has(role + ".failed")) yield break;
-        if ((LinkedHealthCase || KeyEssenceCase || Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_WARRIORS") != null || ResourcesCase || TeammateDreamCase || DefenderCase || EmergencyBenchCase || ProgressAuditCase || LocalWorldCase || StagNestCase || MapExitCase || RemoteFeedbackCase || SimpleKeyCase || BankerCase || MidwifeCase || DreamDialogueCase || GrimmFlameCase || ColosseumProgressCase) && pd.GetBool("atBench")) {
+        // Benchwarp may seat wave fixtures at RestBench even with respawnType 0.
+        if ((WaveSpawnCase != null || EncounterMode != null || LinkedHealthCase || KeyEssenceCase || Environment.GetEnvironmentVariable("HOLLOWCONNECT_DREAM_WARRIORS") != null || ResourcesCase || TeammateDreamCase || DefenderCase || EmergencyBenchCase || ProgressAuditCase || LocalWorldCase || StagNestCase || MapExitCase || RemoteFeedbackCase || SimpleKeyCase || BankerCase || MidwifeCase || DreamDialogueCase || GrimmFlameCase || ColosseumProgressCase) && pd.GetBool("atBench")) {
             var bench = Object.FindObjectsOfType<PlayMakerFSM>().Single(f => f.name == "RestBench" && f.FsmName == "Bench Control");
             yield return Until(() => bench.ActiveStateName == "Resting", "initial native bench ready");
+            if (Has(role + ".failed")) yield break;
             bench.Fsm.Event(bench.Fsm.ActiveState.Actions.OfType<HutongGames.PlayMaker.Actions.ListenForJump>().Single().wasPressed);
             yield return Until(() => !pd.GetBool("atBench") && HeroController.instance.acceptingInput &&
                 !HeroController.instance.GetComponent<Rigidbody2D>().isKinematic, "initial native bench get-up complete");
+            if (Has(role + ".failed")) yield break;
         }
         if (StagNestCase) {
             pd.SetBool("openedStagNest", host);
@@ -386,6 +405,7 @@ public sealed partial class ProgressProbe : MonoBehaviour {
             pd.SetInt("health", host ? 9 : 5); pd.SetInt("healthBlue", 0);
         }
         if (ProgressAuditCase) PrepareProgressAudit();
+        if (EncounterMode != null) PrepareEncounterHistory(pd);
         if (SimpleKeyCase) PrepareSimpleKeys();
         if (KeyEssenceCase) PrepareKeyEssence();
         if (DreamDialogueCase) { pd.SetBool("hasDreamNail", true); pd.SetBool("hasLantern", true); }
@@ -442,8 +462,8 @@ public sealed partial class ProgressProbe : MonoBehaviour {
         else yield return Until(() => runtime.Connected, "real UDP handshake");
         if (!host && LinkedSpecial == "host-first") Flag("guest.special.connected");
         }
-        if (PackCompatibilityCase || WaveSpawnCase != null) {
-            var checks = new Stack<IEnumerator>(); checks.Push(WaveSpawnCase != null ? WaveSpawnChecks() : PackCompatibilityChecks());
+        if (PackCompatibilityCase || WaveSpawnCase != null || EncounterMode != null) {
+            var checks = new Stack<IEnumerator>(); checks.Push(EncounterMode != null ? EncounterProgressChecks() : WaveSpawnCase != null ? WaveSpawnChecks() : PackCompatibilityChecks());
             while (checks.Count > 0) {
                 object current = null; bool more;
                 try { more = checks.Peek().MoveNext(); if (more) current = checks.Peek().Current; }
@@ -453,7 +473,7 @@ public sealed partial class ProgressProbe : MonoBehaviour {
             }
             if (Has(role + ".failed")) yield break;
             yield return ProbeShutdown.Run(engine, root, role);
-            Mark(WaveSpawnCase != null ? "FINAL PASS wave spawn " + WaveSpawnCase : "FINAL PASS pack compatibility"); Flag(role + ".done"); yield break;
+            Mark(EncounterMode != null ? "FINAL PASS encounter progress " + EncounterMode : WaveSpawnCase != null ? "FINAL PASS wave spawn " + WaveSpawnCase : "FINAL PASS pack compatibility"); Flag(role + ".done"); yield break;
         }
         if (SkinCompatibilityCase) {
             var checks = new Stack<IEnumerator>(); checks.Push(SkinCompatibilityChecks());

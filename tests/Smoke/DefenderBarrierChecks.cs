@@ -95,8 +95,14 @@ public sealed partial class ProgressProbe {
                 ResourceCheck(!PlayerData.instance.GetBool("defeatedDungDefender"), "native battle remains live before terminal damage");
                 boss.ApplyExtraDamage(boss.hp + 1);
             }
-            yield return Until(() => PlayerData.instance.GetBool("defeatedDungDefender") && PlayerData.instance.GetBool("killedDungDefender"),
-                "native Defender death flags converge", 20);
+            var lastDefeat = "";
+            yield return Until(() => {
+                var story = PlayerData.instance.GetBool("defeatedDungDefender");
+                var journal = PlayerData.instance.GetBool("killedDungDefender");
+                var status = $"battle={battle.ActiveStateName} story={story} journal={journal}";
+                if (status != lastDefeat) { Mark("DEFENDER " + status); lastDefeat = status; }
+                return story && journal;
+            }, "native Defender death flags converge", 20);
             if (first || !late) {
                 yield return Until(() => battle.ActiveStateName == "End" && !wallSaver.activeInHierarchy && !gate.enabled,
                     "native corpse completion clears local battle barriers", 25);

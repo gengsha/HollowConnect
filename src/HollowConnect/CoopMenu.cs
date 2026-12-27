@@ -19,6 +19,8 @@ public sealed partial class CoopMod {
     internal static bool TeammateStatusLocked => CoopRuntime.Current?.Connected == true ? CoopRuntime.Current.LinkedHealthRuleEnabled :
         Settings.LinkedHealth && Settings.ShareProgress && Settings.ShareCharms;
     internal const string OrdinaryHealthOptionName = "动态小怪血量（房主）";
+    internal const string BossDefeatsOption = "共享 Boss 击败进度（房主）";
+    internal const string ArenaDefeatsOption = "共享连战与试炼通关（房主）";
     internal static bool OptionLocked(string name) => name == TeammateStatusOptionName ? TeammateStatusLocked :
         RoomSettingsLocked;
     internal const string SharedHealthOptionName = "共享血量（Beta，房主）";

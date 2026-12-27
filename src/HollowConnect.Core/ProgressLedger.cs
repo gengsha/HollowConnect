@@ -26,28 +26,15 @@ public static class ProgressCatalog {
             "hasDash", "hasWalljump", "hasSuperDash", "hasShadowDash", "hasAcidArmour", "hasDoubleJump",
             "hasDreamNail", "hasDreamGate", "dreamNailUpgraded", "hasSpell", "hasCharm", "hasNailArt", "hasCyclone",
             "hasDashSlash", "hasUpwardSlash", "hasAllNailArts", "hasLantern", "hasTramPass", "hasKingsBrand",
-            "killedFalseKnight", "killedMantisLord", "killedMegaMossCharger", "giantBuzzerDefeated",
-            "killedBigFly", "killedHornet", "hornet1Defeated", "hornetOutskirtsDefeated", "killedMageLord",
-            // Dung Defender has two native story flags in addition to the
-            // legacy kill flag. SceneAdditiveLoadConditional uses these flags
-            // to choose the live/defeated dream encounter when Waterways_05
-            // is entered again.
-            "killedDungDefender", "defeatedDungDefender", "dungDefenderEncounterReady",
-            "killedInfectedKnight", "killedBlackKnight", "killedHiveKnight", "watcherChandelier",
-            "killedTraitorLord", "killedFlukeMother", "collectorDefeated", "lurienDefeated", "monomonDefeated",
+            "lurienDefeated", "monomonDefeated",
             "hegemolDefeated", "openedRuins1", "openedRuins2", "openedDeepnest",
             "openedRoyalGardens", "openedRestingGrounds", "openedGreenpath", "openedFungalWastes",
             "openedPalaceGrounds", "openedCrossroads", "openedTown", "openedStagNest", "openedHiddenStation",
             "openedTownBuilding",
-            "falseKnightDefeated", "falseKnightDreamDefeated", "mawlekDefeated", "giantFlyDefeated",
-            // One-time dream victories can repair an older participant's missing
-            // completion record. Essence claims and repeatable dream win counts
-            // remain personal and must not enter the permanent-progress union.
-            "infectedKnightDreamDefeated", "mageLordDreamDefeated",
-            "defeatedMantisLords", "mageLordDefeated", "megaMossChargerDefeated", "flukeMotherDefeated",
             "maskBrokenLurien", "maskBrokenMonomon", "maskBrokenHegemol", "openedBlackEggDoor",
             "openedTramLower", "openedTramRestingGrounds"
         }) result[key] = 1;
+        foreach (var entry in EncounterDefeatCatalog.All) result.Add(entry.Key, 1);
         foreach (var key in mapPurchases) result[key] = 1;
         for (var i = 1; i <= 40; i++) result["gotCharm_" + i] = 1;
         result["fireballLevel"] = result["quakeLevel"] = result["screamLevel"] = 2;
@@ -71,8 +58,11 @@ public static class ProgressCatalog {
         for (var i = 1; i <= 40; i++) if (i == 36 ? royalState > 2 : flag("gotCharm_" + i)) count++;
         return count;
     }
-    public static bool CanShare(string key, bool shared, bool charms) => key != null && shared && Limits.ContainsKey(key) &&
-        (charms || !IsCharmProgress(key));
+    public static bool CanShare(string key, bool shared, bool charms, bool bosses = true, bool arenas = true) {
+        if (!shared || key == null || !Limits.ContainsKey(key) || !charms && IsCharmProgress(key)) return false;
+        var encounter = EncounterDefeatCatalog.Find(key);
+        return encounter == null || (encounter.IsArena ? arenas : bosses);
+    }
 }
 
 public sealed class ProgressLedger {

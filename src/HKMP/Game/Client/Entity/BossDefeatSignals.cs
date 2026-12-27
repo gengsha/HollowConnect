@@ -49,6 +49,11 @@ internal static class BossDefeatSignals {
     internal static bool IsFinalHealthDeath(EntityType type) => IsBoss(type) &&
         type is not (EntityType.SoulMaster or EntityType.SoulTyrant or EntityType.MantisLord);
 
+    // The replica has no EnemyDeathEffects because its corpse is networked
+    // separately. The corpse still owns the story flag and gate sequence.
+    internal static bool RecordsDefenderKill(EntityType type, string room, string source, bool snapshot) =>
+        !snapshot && type == EntityType.DungDefender && room == "Waterways_05" && source == "Waterways_05_boss";
+
     internal static void ApplyLateDeathRecord(EntityType type) {
         // The story second corpse writes this in its native Init state. A
         // completed snapshot can have removed that corpse before Die replays,

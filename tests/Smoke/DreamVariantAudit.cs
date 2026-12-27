@@ -79,7 +79,6 @@ public sealed partial class ProgressProbe {
             pd.SetBool("infectedKnightDreamDefeated", claimedKin);
             pd.SetBool("infectedKnightOrbsCollected", claimedKin);
             pd.SetBool("killedInfectedKnight", true);
-            pd.SetBool("infectedKnightDefeated", true);
             pd.SetString("dreamReturnScene", "Abyss_19");
             pd.SetString("dreamReturnGate", "door_dreamReturn");
         }

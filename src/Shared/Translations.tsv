@@ -66,6 +66,10 @@ Boss 增血参数（%，房主）	Boss health factor (%, host)	ボスHP増加率
 开启	On	オン
 默认开启，开房前设置。关闭后普通怪、机关、奖励与剧情各自推进，只保留同房 Boss 合作及队友位置；传送、救援按各自开关。开启时能力和列出的资源、世界标记共享，骨钉升级及矿石消费各自计算。	On by default. Set before hosting. When off, ordinary enemies, mechanisms, rewards and story progress are individual; boss cooperation and teammate positions remain. Teleport and rescue use their own settings. When on, abilities and listed resources/world flags are shared; nail upgrades and ore spending remain individual.	初期設定はオン。部屋を作る前に設定します。オフの場合、通常の敵・仕掛け・報酬・物語は各自で進行し、ボス共闘と仲間の位置共有は利用できます。転送と救援は個別設定に従います。オンの場合、能力と対象の資源・世界の記録を共有します。釘の強化と鉱石の消費は各自で行います。
 共享护符（房主）	Shared charms (host)	チャームの共有（ホスト）
+共享 Boss 击败进度（房主）	Share boss defeats (host)	ボス撃破の共有（ホスト）
+共享连战与试炼通关（房主）	Share arena clears (host)	連戦・試練クリアの共有（ホスト）
+需要共享永久进度。补齐指定世界 Boss 和梦境首胜记录，不共享神居成绩。关闭后仍可同场合作，胜利救援独立设置。	Requires shared progress. Shares selected world boss and first dream victories. Godhome records stay personal. Co-op combat and victory rescue remain available independently.	進行状況の共有が必要です。対象のボスと夢の初勝利を共有し、神の家の記録は各自に残ります。オフでも共闘でき、撃破時の救助は別に設定できます。
+需要共享永久进度。补齐指定封门战斗和竞技场三档试炼的通关记录。护符槽和苍白矿石仍按来源共享，吉欧各自获得。	Requires shared progress. Shares selected arena clears and all three Colosseum trials. Charm notches and Pale Ore are still shared once per source. Geo stays personal.	進行状況の共有が必要です。対象の連戦と闘技場の3つの試練のクリアを共有します。チャームスロットと蒼白の鉱石は入手元ごとに1回共有し、ジオは各自で獲得します。
 开房前设置，仅在共享永久进度开启时生效。共享护符获得状态；护符槽仍按原规则共享，装备各自独立。	Set before hosting. Requires shared progress. Shares charm ownership; charm notches follow the existing sharing rules. Equipped charms remain individual.	部屋を作る前に設定します。進行状況の共有が必要です。チャームの取得を共有し、スロットは既存の共有ルールに従います。装備は各自で選びます。
 屏外队友方位	Offscreen teammate markers	画面外の仲間の位置
 显示屏外队友名字和箭头；其他房间显示房间名。	Show names and arrows for offscreen teammates in this room. Open the map to view teammates in other rooms.	同じ部屋で画面外にいる仲間を名前と矢印で表示します。別の部屋にいる仲間はマップで確認できます。

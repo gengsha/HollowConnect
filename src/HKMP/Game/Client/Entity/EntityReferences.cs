@@ -153,7 +153,7 @@ internal static class EntityReferences {
             // The final-boss corpse is intentionally detached and continues
             // under its native FSM for this player. Retiring the network
             // entity must not disable or destroy that personal ending tree.
-            if (client && e.FinalCorpse?.KeepClientPart(go) == true) continue;
+            if (client && (e.FinalCorpse?.KeepClientPart(go) == true || e.KeepLocalReward(go))) continue;
             go.SetActive(false);
             if (destroy) UnityEngine.Object.Destroy(go);
         }
