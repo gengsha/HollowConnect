@@ -90,7 +90,8 @@ function Copy-HollowPackageDocumentation {
 
 function Update-HollowPackageMarkdownLinks {
     param([Parameter(Mandatory)][string]$Root,
-        [Parameter(Mandatory)][string]$Package)
+        [Parameter(Mandatory)][string]$Package,
+        [string]$Revision='master')
     $taskPackageBase=[IO.Path]::GetFullPath($Package).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
     $taskMarkdown=@(Get-Item -LiteralPath (Join-Path $Package 'README.md'))+
         @(Get-ChildItem -LiteralPath (Join-Path $Package 'docs') -Filter '*.md' -File -Recurse)
@@ -108,7 +109,7 @@ function Update-HollowPackageMarkdownLinks {
             if (!(Test-Path -LiteralPath (Join-Path $Root $taskRelative))) { throw ('Broken documentation link: '+$taskTarget) }
             $taskEncoded=($taskRelative.Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
             $taskAnchor=if ($taskParts.Count -gt 1) { '#'+$taskParts[1] } else { '' }
-            return ']('+'https://github.com/gengsha/HollowConnect/blob/master/'+$taskEncoded+$taskAnchor+')'
+            return ']('+'https://github.com/gengsha/HollowConnect/blob/'+$Revision+'/'+$taskEncoded+$taskAnchor+')'
         })
         if ($taskUpdated -ne $taskContent) { [IO.File]::WriteAllText($taskFile.FullName,$taskUpdated,[Text.UTF8Encoding]::new($false)) }
     }

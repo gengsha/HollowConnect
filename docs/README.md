@@ -4,6 +4,7 @@
 
 | 面向玩家 | 内容 |
 |---|---|
+| [0.3.6-rc1 预发布说明](UPDATE-0.3.6-rc1.md) | 分开设置击败和通关共享、竞技场接管、超时脱离 |
 | [0.3.5 更新说明](UPDATE-0.3.5.md) | 梦境进场与结算、独立血量设置、救援提示及 Steam 诊断 |
 | [0.3.4 更新说明](UPDATE-0.3.4.md) | Steam 房间、队友传送和头顶昵称 |
 | [0.3.4-rc5 更新说明](UPDATE-0.3.4-rc5.md) | Steam 登录昵称过滤、返回主菜单后恢复鼠标点击 |
@@ -14,7 +15,7 @@
 | [共享血量（Beta）](LINKED-HEALTH.md) | 团队生命、护符限制与休息 |
 | [观战（Beta）](OBSERVATION.md) | 主动观战、死亡观战和退出方式 |
 | [皮肤兼容](SKIN-COMPATIBILITY.md) | 本地换装、联机分享和 Custom Knight 兼容范围 |
-| [已知问题](KNOWN-ISSUES.md) | 尚未关闭的报告与反馈方法 |
+| [联机注意事项](KNOWN-ISSUES.md) | 当前版本提醒、卡住时的处理方法与日志位置 |
 | [FRP 示例](frpc.example.toml) | 单个 UDP 端口转发配置 |
 | [Steam 好友联机（预览）](STEAM-MULTIPLAYER.md) | 独立模块、邀请／加入与双账号验收 |
 

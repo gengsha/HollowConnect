@@ -1,0 +1,66 @@
+{
+  "version": "0.3.6-rc1",
+  "action": "publish-github-release",
+  "releaseChannel": "prerelease",
+  "userRequest": "直接打包0.3.6-rc1吧,github",
+  "sampleSize": 4,
+  "fullMatrixRerun": false,
+  "retestOmitted": true,
+  "blockerLedgerSha256": "07169232C38776DA4B9BB01ED659131FB7EEFEEA6028D81E9F370551B43CC12E",
+  "profiles": [
+    {
+      "profile": "Legacy",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "1D8EDD679FDC83CB765D94D2DFC3A527BD3FAF1B7ADF913BD12731663734558D"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "5504BC4AAC836682C6C534B17BDD1E7B254E235B9F0B3F86FDF6BAEAF4CF0746"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "7EC51AD3F3C8394F96B48D2DBE1FA8E1CBC9BCF8764FD985528DCB1223F80D1E"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "C8AB345FCEC46DEB065C74C434B62A5C279AE4389D629BCE1E54509CD77550D8"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        }
+      ]
+    },
+    {
+      "profile": "Unity6",
+      "binaries": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "B90098881258B619F5C3ACE44E4DD9D87454DCF61EA1991B8695F7F13E7E68C1"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "2C83AB441377B9A80E5E91B23A8EE0BE585B5D58E1248C4E697A17F8B2B984F3"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "ABF82D136F6BBD3630F6598AD1C229683A22DC5B6CA2157EAFACC5DED964BB19"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "82D8659D2AA3AFE6AC2AFA1BC312561820FED871244675481C142EB419595A8F"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        }
+      ]
+    }
+  ],
+  "additionalDocuments": [
+    "docs/STEAM-CONNECTION-TRACE.md",
+    "docs/THIRD-PARTY-COMPATIBILITY.md"
+  ]
+}

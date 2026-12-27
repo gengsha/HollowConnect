@@ -1,5 +1,7 @@
 # 发布所需记录
 
+0.3.6-rc1：[发布授权](release-authorization-0.3.6-rc1.json) · [构建和验证](development-validation-0.3.6-rc1.json) · [双端用例](runtime-room-0.3.6-rc1.json) · [问题账本](runtime-blockers-0.3.6-rc1.json)。Legacy 完成两项共享设置的四种组合，Unity6 仅构建与包校验。
+
 0.3.4-rc1 的发布请求、验证范围与阻塞项见 [授权](release-authorization-0.3.4-rc1.json)、[开发验证](development-validation-0.3.4-rc1.json)、[实机范围](runtime-room-0.3.4-rc1.json) 和 [问题账本](runtime-blockers-0.3.4-rc1.json)。本候选版的 Legacy 范围为生产构建和核心检查；现有隔离游戏副本仅有 Unity6。
 
 

@@ -15,8 +15,13 @@ $taskFinal=!$CandidateVersion
 $task033=$version -eq '0.3.3'
 $task034=$version -eq '0.3.4'
 $task035=$version -eq '0.3.5'
-$taskRequiredCore=if($task035){375}elseif($task034){365}elseif($task033){10}elseif($taskFinal){355}elseif($taskRc2){353}elseif($taskRc1){17}elseif($CandidateVersion){13}else{15}
-$taskRequiredCases=if($task035){
+$task036rc1=$CandidateVersion -eq '0.3.6-rc1'
+$taskSampled=$task035 -or $task036rc1
+$taskCheckArtifacts=$task033 -or $task034 -or $taskSampled
+$taskRequiredCore=if($task036rc1){383}elseif($task035){375}elseif($task034){365}elseif($task033){10}elseif($taskFinal){355}elseif($taskRc2){353}elseif($taskRc1){17}elseif($CandidateVersion){13}else{15}
+$taskRequiredCases=if($task036rc1){
+    if($GameVersion -eq 'Legacy'){'both','bosses','arenas','neither'}
+}elseif($task035){
     if($GameVersion -eq 'Legacy'){
         'tyrant-roar','white-paired','grey-wake','kin-transfer','champion-control',
         'wave-city','enemy-range','shade-soul','resources','final-rescue-013','final-death-story-013',
@@ -37,11 +42,14 @@ $taskRequiredCases=if($task035){
 elseif($CandidateVersion){@('green-host','garden05','garden10','shade-soul')}
 else{@('menus','blackwave-host','blackwave-guest','defender')}
 $taskRequiredFullMatrix=$taskRc2 -or ($task034 -and $GameVersion -eq 'Unity6')
-$taskProfileRetestOmitted=($task034 -and $GameVersion -eq 'Legacy') -or ($task035 -and $GameVersion -eq 'Unity6')
+$taskProfileRetestOmitted=($task034 -and $GameVersion -eq 'Legacy') -or ($taskSampled -and $GameVersion -eq 'Unity6')
 $taskOverallFullMatrix=if($task034){$false}else{$taskRequiredFullMatrix}
-$taskOverallRetestOmitted=$task034 -or $task035
+$taskOverallRetestOmitted=$task034 -or $taskSampled
 if($task034 -and $taskProfileRetestOmitted){$taskRequiredCases=@('connection-menu','steam-native','shade-soul')}
 $taskValidationScope=if($task035){'375 managed and 19 installer checks. 15 sampled Legacy dual-client cases with the Steam module (single account). Unity6 build and archive verification only.'}elseif($task034){'Core and installer checks; five directed runtime checks per profile. Unity6 room matrix has one authorized exception; Legacy matrix omitted by user request. Native Steam uses one account only.'}elseif($taskFinal){'Core, installer and scoped dual-client checks. See the release validation record for each profile.'}elseif($taskRc2){'353 core checks, the 12-case room matrix, three teammate-warp checks and two boss-wake checks per profile'}elseif($taskRc1){'17 directly related core checks; three scoped Unity6 dual-client cases. Legacy is build/core-only because no Legacy isolated game copies are present.'}elseif($CandidateVersion){'related core and four native encounter rooms per profile'}else{'related core, installer, menus and two native blackwave routes per profile'}
+if($task036rc1){
+    $taskValidationScope='383 managed and 19 installer checks. Four Legacy dual-client encounter sharing combinations. Unity6 build and archive verification only. No live Steam session.'
+}
 if(!$SteamModule -or !$UserRequestedRelease){throw "$version delivery requires the requested release mode and tested Steam module."}
 $taskName="HollowConnect-$version"+$(if($GameVersion -eq 'Unity6'){'-unity6'})
 $package=Join-Path $root "dist/$taskName"
@@ -56,15 +64,16 @@ if($task034 -and $GameVersion -eq 'Unity6'){
     if($taskWaived.Count -gt 1){throw 'Only one specific Unity6 release exception is authorized'}
 }
 $taskRuns=@($taskProfile.runs)+$taskWaived
-if($task035){
+if($taskSampled){
+    $sampleSize=if($task036rc1){4}else{15}
     $taskRequiredCases=@($taskRequiredCases | Where-Object {$_})
-    if($taskEvidence.status -ne 'passed-sampled' -or $taskAuth.sampleSize -ne 15 -or
+    if($taskEvidence.status -ne 'passed-sampled' -or $taskAuth.sampleSize -ne $sampleSize -or
         $taskEvidence.probeSha256 -notmatch '^[a-f0-9]{64}$' -or
         @(Compare-Object @('Legacy','Unity6') @($taskEvidence.profiles.profile)).Count -or
         @(Compare-Object @('Legacy','Unity6') @($taskAuth.profiles.profile)).Count -or
-        @($taskEvidence.profiles | ForEach-Object { $_.runs }).Count -ne 15 -or
+        @($taskEvidence.profiles | ForEach-Object { $_.runs }).Count -ne $sampleSize -or
         $taskProfile.fullMatrixRerun -ne $false -or $taskProfile.retestOmitted -ne $taskProfileRetestOmitted -or
-        @($taskProfile.waivedRuns | Where-Object {$_}).Count){throw 'Incorrect 0.3.5 validation scope'}
+        @($taskProfile.waivedRuns | Where-Object {$_}).Count){throw "Incorrect $version validation scope"}
 }
 if($task034 -and ($taskProfile.fullMatrixRerun -ne $taskRequiredFullMatrix -or $taskProfile.retestOmitted -ne $taskProfileRetestOmitted)){throw 'Wrong per-profile validation scope'}
 if($task034 -and $taskProfileRetestOmitted -and $taskAuth.scopeChangeRequest -cne 'unity过直接发布吧,别墨迹了'){throw 'Missing explicit Legacy matrix omission request'}
@@ -73,7 +82,7 @@ if($taskEvidence.version -ne $version -or $taskEvidence.core.passed -ne $taskReq
     $taskEvidence.fullMatrixRerun -ne $taskOverallFullMatrix -or $taskEvidence.retestOmitted -ne $taskOverallRetestOmitted -or
     $taskAuth.version -ne $version -or $taskAuth.releaseChannel -ne $taskChannel -or !$taskAuth.userRequest -or
     $taskAuth.fullMatrixRerun -ne $taskOverallFullMatrix -or $taskAuth.retestOmitted -ne $taskOverallRetestOmitted){throw 'Incomplete scoped release evidence'}
-if($taskRc2 -or $taskRc1 -or $taskFinal){
+if($taskRc2 -or $taskRc1 -or $task036rc1 -or $taskFinal){
     $taskBlockerPath="docs/evidence/runtime-blockers-$version.json"
     if($taskAuth.action -ne 'publish-github-release' -or !$taskAuth.blockerLedgerSha256 -or
         $taskAuth.blockerLedgerSha256 -ne (Get-FileHash "$root/$taskBlockerPath").Hash){throw 'Release authorization does not bind the current issue ledger'}
@@ -91,7 +100,7 @@ function Get-CurrentBinary([string]$Name){
     $taskProject=if($Name.StartsWith('HollowConnect.Steam.')){'HollowConnect.Steam'}else{'HollowConnect'}
     Join-Path $root "src/$taskProject/$taskOutput/$Name"
 }
-if($task033 -or $task034 -or $task035){
+if($taskCheckArtifacts){
     if($taskEvidence.installer.passed -ne 19 -or $taskEvidence.installer.failed -ne 0){throw 'Incomplete installer validation'}
     $taskInstallerDirectory="$root/src/HollowConnect.Installer/bin/Release/net472"
     $taskInstallerInputs=@('Install.ps1','Uninstall.ps1','GamePath.ps1','一键安装.exe','一键安装.exe.config')
@@ -111,6 +120,11 @@ foreach($taskRun in $taskRuns){
     $taskRunDir=Join-Path $root ".test-results/$($taskRun.run)"
     if($task035 -and ($taskRun.run -cnotmatch ('^v035-legacy-[a-z0-9]+-'+[regex]::Escape($taskRun.case)+'$') -or
         $taskRun.probeSha256 -ne $taskEvidence.probeSha256 -or !$taskRun.strictLogs)){throw 'Wrong sampled case, probe or strict status'}
+    if($task036rc1 -and ($taskRun.run -cnotmatch ('^def1227-'+[regex]::Escape($taskRun.case)+'-rc036[a-z0-9]+$') -or
+        $taskRun.mode -ne 'progress' -or $taskRun.options.ENCOUNTER_PROGRESS -cne $taskRun.case -or
+        $taskRun.probeSha256 -ne $taskEvidence.probeSha256 -or !$taskRun.strictLogs -or !$taskRun.restored)){
+        throw 'Expected an isolated 0.3.6-rc1 encounter test with the release probe'
+    }
     $taskWaivedRun=$taskRun -in $taskWaived
     if(($task034 -and $taskRun.run -notmatch '^v034-(legacy|unity6)-[a-z0-9-]+$') -or (!$taskWaivedRun -and $taskRun.status -ne 'passed')){throw 'Failed or invalid selected runtime case'}
     if($taskWaivedRun){
@@ -123,7 +137,7 @@ foreach($taskRun in $taskRuns){
     }else{
         & "$root/tests/Smoke/Assert-ProbeLogs.ps1" -RunPath $taskRunDir -RequireRuntimeFiles
     }
-    if($task034 -or $task035){
+    if($task034 -or $taskSampled){
         $gameDeps=Get-Content -LiteralPath "$taskRunDir/game-dependencies.json" -Raw | ConvertFrom-Json
         foreach($role in 'host','guest'){
             if(@($gameDeps | Where-Object {$_.role -eq $role -and $_.file -eq 'hollow_knight_Data/Managed/Assembly-CSharp.dll' -and $_.sha256 -eq $taskProfile.apiAssemblySha256}).Count -ne 1){throw 'Wrong dual-client game dependencies'}
@@ -132,21 +146,22 @@ foreach($taskRun in $taskRuns){
         if($taskWaivedRun){$taskArtifactNames+=@('host.failed')}
         if(@(Compare-Object $taskArtifactNames @($taskRun.artifacts.name)).Count){throw 'Wrong dual-client evidence inventory'}
     }
-    if($task033 -or $task034 -or $task035){
+    if($taskCheckArtifacts){
         foreach($taskArtifact in $taskRun.artifacts){
             if((Get-FileHash -LiteralPath "$taskRunDir/$($taskArtifact.name)").Hash -ne $taskArtifact.sha256){throw "Runtime evidence differs for $($taskRun.run)"}
         }
     }
     $taskBinaries=Get-Content "$taskRunDir/binaries.json" -Raw | ConvertFrom-Json
-    if($taskFinal){
+    if($taskFinal -or $task036rc1){
         $requiredRuntimeNames=@('HKMP.dll','HollowConnect.dll','HollowConnect.Core.dll')
-        if($GameVersion -eq 'Unity6' -or $task034 -or $task035){$requiredRuntimeNames+='HollowConnect.Steam.dll'}
+        if($GameVersion -eq 'Unity6' -or $task034 -or $taskSampled){$requiredRuntimeNames+='HollowConnect.Steam.dll'}
         if(@(Compare-Object $requiredRuntimeNames @($taskBinaries.name)).Count){throw 'Runtime binary inventory differs'}
     }
     foreach($taskBinary in $taskBinaries){if(@($taskProfile.production | Where-Object {$_.name -eq $taskBinary.name -and $_.sha256 -eq $taskBinary.sha256}).Count -ne 1){throw 'Runtime hashes differ'}}
     if($taskWaivedRun){continue}
     foreach($taskRole in 'host','guest'){
-        if(!(Test-Path "$taskRunDir/$taskRole.done") -or (Test-Path "$taskRunDir/$taskRole.failed") -or !(Select-String -LiteralPath "$taskRunDir/$taskRole.log" -SimpleMatch 'FINAL PASS' -Quiet)){throw 'Incomplete endpoints'}
+        $pass=if($task036rc1){"FINAL PASS encounter progress $($taskRun.case)"}else{'FINAL PASS'}
+        if(!(Test-Path "$taskRunDir/$taskRole.done") -or (Test-Path "$taskRunDir/$taskRole.failed") -or !(Select-String -LiteralPath "$taskRunDir/$taskRole.log" -SimpleMatch $pass -Quiet)){throw 'Incomplete endpoints'}
     }
 }
 if($task034){
@@ -171,7 +186,7 @@ if($task034){
         & "$root/tests/Smoke/Assert-ProbeLogs.ps1" -RunPath $singleDir
     }
 }
-if($task034 -or $task035){
+if($task034 -or $taskSampled){
     foreach($taskModule in 'HollowConnect.dll','HollowConnect.Steam.dll'){
         if(((Get-Item -LiteralPath (Get-CurrentBinary $taskModule)).VersionInfo.ProductVersion -split '\+',2)[0] -ne $version){throw 'Release module product version differs'}
     }
@@ -196,7 +211,7 @@ if(!$VerifyOnly){
         Copy-Item "$taskCache/build.json" "$package/dependencies/api-build.json"
     }else{Copy-Item "$root/vendor/$taskApiName" "$package/dependencies/$taskApiName"}
     foreach($taskFile in 'Install.ps1','Uninstall.ps1','GamePath.ps1','安装说明.txt'){Copy-Item "$PSScriptRoot/$taskFile" $package}
-    if($taskFinal){
+    if($taskFinal -or $task036rc1){
         $instructions=Get-Content -LiteralPath "$package/安装说明.txt" -Raw
         $instructions=$instructions -replace '(?m)^HollowConnect .+$',"HollowConnect $version / HKMP 3.0.0-hc13"
         $instructions=$instructions -replace '(?m)^网络标识：.+$',"网络标识：$version。所有玩家均需升级至同一模组版本。"
@@ -210,7 +225,8 @@ if(!$VerifyOnly){
     Copy-Item "$package/一键安装.exe.config" "$package/HollowConnectInstaller.exe.config"
     foreach($taskFile in 'README.md','HKMP-LICENSE','LICENSE','THIRD-PARTY.md'){Copy-Item "$root/$taskFile" $package}
     Copy-HollowPackageDocumentation -Root $root -Destination $package -Version $version -AuthorizationPath $taskAuthPath
-    Update-HollowPackageMarkdownLinks -Root $root -Package $package
+    $revision=if($task036rc1){"v$version"}else{'master'}
+    Update-HollowPackageMarkdownLinks -Root $root -Package $package -Revision $revision
     $manifest=[ordered]@{
         version=$version;displayVersion="$version ($GameVersion)";gameProfile=$GameVersion;releaseChannel=$taskChannel;userRequestedRelease=$true;
         validationScope=$taskValidationScope;fullMatrixRerun=$taskRequiredFullMatrix;retestOmitted=$taskProfileRetestOmitted;
@@ -241,7 +257,7 @@ try{
     try{$taskApiHash=[BitConverter]::ToString($taskHasher.ComputeHash($taskStream)).Replace('-','')}finally{$taskStream.Dispose();$taskHasher.Dispose()}
     if($taskApiHash -ne $taskProfile.apiAssemblySha256){throw 'Wrong profile API'}
 }finally{$taskApiZip.Dispose()}
-if($task033 -or $task034 -or $task035){
+if($taskCheckArtifacts){
     foreach($taskInstallerFile in $taskEvidence.installer.files){
         if((Get-FileHash -LiteralPath "$package/$($taskInstallerFile.name)").Hash -ne $taskInstallerFile.sha256){throw 'Packaged installer differs from validated inputs'}
     }
@@ -265,7 +281,7 @@ foreach($taskKind in 'windows','source'){
             try{$taskHash=[BitConverter]::ToString($taskHasher.ComputeHash($taskStream)).Replace('-','')}finally{$taskStream.Dispose();$taskHasher.Dispose()}
             if($taskHash -ne (Get-FileHash "$taskBase/$taskRelative").Hash){throw "Stale ZIP entry: $taskRelative"}
         }
-        if($taskKind -eq 'source' -and ($task033 -or $task034 -or $task035)){
+        if($taskKind -eq 'source' -and $taskCheckArtifacts){
             $taskExpectedSources=@($taskSources.FullName | ForEach-Object {$_.Substring($root.Length+1).Replace('\','/')})
             if(@(Compare-Object $taskExpectedSources @($taskEntries.FullName)).Count){throw 'Source ZIP file list differs from release sources'}
         }

@@ -142,6 +142,8 @@
 
 ## 打包与文件
 
+0.3.6-rc1 GitHub 预发布：`Package.ps1 -CandidateVersion 0.3.6-rc1 -SteamModule -UserRequestedRelease`，用 `Verify-Release.ps1` 加相同参数独立核验。两版使用固定的生产 DLL 和对应游戏依赖。核心 383 项、安装器 19 项、Legacy 双端 4 种击败与通关共享组合通过；Unity6 仅构建及包校验。未重跑完整房间矩阵和 Steam 实机联机。发布记录见 [验证摘要](evidence/development-validation-0.3.6-rc1.json)。
+
 0.3.5 正式双版交付：`Package.ps1 -ReleaseVersion 0.3.5 -SteamModule -UserRequestedRelease`；用 `Verify-Release.ps1` 加相同参数独立核验。检查 375 项核心、19 项安装器、Legacy 15 组双端抽样和两套生产文件哈希。Steam 为单账号回环，Unity6 仅编译和包校验；不沿用上版的实机豁免。发布操作与打包分开。
 
 0.3.4 正式双版交付：`Package.ps1 -ReleaseVersion 0.3.4 -SteamModule -UserRequestedRelease`；用 `Verify-Release.ps1` 加相同参数核验。打包绑定最终生产哈希、安装器和两版分开记录的实机用例，不会自行推送到 GitHub。

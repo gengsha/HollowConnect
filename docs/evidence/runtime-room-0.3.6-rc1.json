@@ -1,0 +1,250 @@
+{
+  "version": "0.3.6-rc1",
+  "date": "2026-12-28",
+  "buildCommit": "62a6b1acf6b2ab5ab876af4384594d2a79a43b3e",
+  "status": "passed-sampled",
+  "scope": "All four encounter-sharing combinations on isolated Legacy host and guest with the Steam module installed. No live Steam, trial handoff or full room matrix rerun. Unity6 build and package checks only.",
+  "fullMatrixRerun": false,
+  "retestOmitted": true,
+  "probeSha256": "FCA0005875DB98F6036466E0D1DE8636CD1E5D18195DE34FCD0A3D773CAAB138",
+  "excludedAttempts": [],
+  "profiles": [
+    {
+      "profile": "Legacy",
+      "gameVersion": "1.5.78.11833 Windows / Unity 2020.2.2f1",
+      "vanillaAssemblySha256": "FCC01E0DF1B841A8FAF6B5E39F27030F63204AD02F430B3DEFA262134AE4E8A0",
+      "apiAssemblySha256": "5944411BD93830369390A4B51766EE68C4AB26195B299E25A07B5E7D0E00086D",
+      "fullMatrixRerun": false,
+      "retestOmitted": false,
+      "production": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "1D8EDD679FDC83CB765D94D2DFC3A527BD3FAF1B7ADF913BD12731663734558D"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "5504BC4AAC836682C6C534B17BDD1E7B254E235B9F0B3F86FDF6BAEAF4CF0746"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "7EC51AD3F3C8394F96B48D2DBE1FA8E1CBC9BCF8764FD985528DCB1223F80D1E"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "C8AB345FCEC46DEB065C74C434B62A5C279AE4389D629BCE1E54509CD77550D8"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        }
+      ],
+      "runs": [
+        {
+          "case": "both",
+          "run": "def1227-both-rc036a",
+          "status": "passed",
+          "started": "2026-12-27T17:12:15.7036574Z",
+          "ended": "2026-12-27T17:13:35.7989853Z",
+          "mode": "progress",
+          "options": {
+            "ENCOUNTER_PROGRESS": "both"
+          },
+          "additionalMods": "None",
+          "probeSha256": "FCA0005875DB98F6036466E0D1DE8636CD1E5D18195DE34FCD0A3D773CAAB138",
+          "strictLogs": true,
+          "restored": true,
+          "hostDone": true,
+          "guestDone": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "C8B886619F645A86CFB32B7DFEDE40B1D67ADA1F503CFD6D7F57593293AC4272"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "DF46D9C0C1974BD275DD28ABC8B9F1B92E37149A9E6BE38755D6DB93D4339852"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "96ED39540D32A2E946E5458AB030C53B642492F5BE38AFD6D4DA253AF1B6A0C4"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "59C50ACA449D568BC80393C2E5A7971C1266B029F48EBBEC1B25360D0BB67304"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "BFA19F2B8E4C3DF2DF21764C307CE7D58E5F6BCDAB896E0ECABF49C9E55845A8"
+            }
+          ]
+        },
+        {
+          "case": "bosses",
+          "run": "def1227-bosses-rc036a",
+          "status": "passed",
+          "started": "2026-12-27T17:13:35.8052632Z",
+          "ended": "2026-12-27T17:14:03.4978077Z",
+          "mode": "progress",
+          "options": {
+            "ENCOUNTER_PROGRESS": "bosses"
+          },
+          "additionalMods": "None",
+          "probeSha256": "FCA0005875DB98F6036466E0D1DE8636CD1E5D18195DE34FCD0A3D773CAAB138",
+          "strictLogs": true,
+          "restored": true,
+          "hostDone": true,
+          "guestDone": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "C8B886619F645A86CFB32B7DFEDE40B1D67ADA1F503CFD6D7F57593293AC4272"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "0EDBB0BD63585D3D9504E610603DB3A531E1DB1D222DA70AF8DB3E6AACAEA7C0"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "D343F1EB6D0F89677A54432E9B0910E3B7025EEB3DBEA540B1D1711D608FAC1B"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "852059004BBD47124E48F019D5C7E50AF6E86B639DAA6771A60CC8047A86DCA0"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "10DBFCF1544FD536232618B58616105EB75212DFD832142D11979E95D50C5EBF"
+            }
+          ]
+        },
+        {
+          "case": "arenas",
+          "run": "def1227-arenas-rc036a",
+          "status": "passed",
+          "started": "2026-12-27T17:14:03.500428Z",
+          "ended": "2026-12-27T17:14:39.9553224Z",
+          "mode": "progress",
+          "options": {
+            "ENCOUNTER_PROGRESS": "arenas"
+          },
+          "additionalMods": "None",
+          "probeSha256": "FCA0005875DB98F6036466E0D1DE8636CD1E5D18195DE34FCD0A3D773CAAB138",
+          "strictLogs": true,
+          "restored": true,
+          "hostDone": true,
+          "guestDone": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "C8B886619F645A86CFB32B7DFEDE40B1D67ADA1F503CFD6D7F57593293AC4272"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "E6FB0C89FF36E47841EB98C59270091D4EF2CFEE146984AB5837848139516197"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "A42F463DF409136471F0E49A4FFF743160FAAC4EFE80BF5967CA122C6E3EDB7D"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "A0521078AD29B5F491269AD864AFF962292A979259EF4D24FFCC41851B9ED234"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "DBEC0D478842BBA15F27B1156593BB5DD86504A664477732274FE44DB4E92D51"
+            }
+          ]
+        },
+        {
+          "case": "neither",
+          "run": "def1227-neither-rc036a",
+          "status": "passed",
+          "started": "2026-12-27T17:14:39.9578005Z",
+          "ended": "2026-12-27T17:15:34.2066024Z",
+          "mode": "progress",
+          "options": {
+            "ENCOUNTER_PROGRESS": "neither"
+          },
+          "additionalMods": "None",
+          "probeSha256": "FCA0005875DB98F6036466E0D1DE8636CD1E5D18195DE34FCD0A3D773CAAB138",
+          "strictLogs": true,
+          "restored": true,
+          "hostDone": true,
+          "guestDone": true,
+          "artifacts": [
+            {
+              "name": "binaries.json",
+              "sha256": "C8B886619F645A86CFB32B7DFEDE40B1D67ADA1F503CFD6D7F57593293AC4272"
+            },
+            {
+              "name": "game-dependencies.json",
+              "sha256": "38EEF87D2615604B441169F4C5661204FEF7706E9B17CC37059A4AA3F4CECDF1"
+            },
+            {
+              "name": "host.log",
+              "sha256": "E676F9EE795D927A76FF415090D7B453D8A29BA49BA71C0AA35607168606DC78"
+            },
+            {
+              "name": "guest.log",
+              "sha256": "9F87B4DC2B18E13FC044FD96D4A5170D5FB0042307FFC3B63868997C133F1E54"
+            },
+            {
+              "name": "host-unity.log",
+              "sha256": "1FDC3C0AB0F397852E6273F2C164C2D58304BA86AB040EEF2A9D951771722646"
+            },
+            {
+              "name": "guest-unity.log",
+              "sha256": "E281D98E38991264158D40576E4C6F9E2D59F5A555F5CAF55D1242C2EFCC7080"
+            }
+          ]
+        }
+      ],
+      "waivedRuns": []
+    },
+    {
+      "profile": "Unity6",
+      "gameVersion": "1.5.12620 Windows / Unity 6000.0.61f1",
+      "vanillaAssemblySha256": "E9048EF6A633970F735E01EC166D3959F610EAEA7A88D827D48D67B1E5FB87BD",
+      "apiAssemblySha256": "DF301E643028BD5C96FE5034138B8694C08FBFA685947B93D6401EE3FCC0CD46",
+      "fullMatrixRerun": false,
+      "retestOmitted": true,
+      "production": [
+        {
+          "name": "HKMP.dll",
+          "sha256": "B90098881258B619F5C3ACE44E4DD9D87454DCF61EA1991B8695F7F13E7E68C1"
+        },
+        {
+          "name": "HollowConnect.dll",
+          "sha256": "2C83AB441377B9A80E5E91B23A8EE0BE585B5D58E1248C4E697A17F8B2B984F3"
+        },
+        {
+          "name": "HollowConnect.Core.dll",
+          "sha256": "ABF82D136F6BBD3630F6598AD1C229683A22DC5B6CA2157EAFACC5DED964BB19"
+        },
+        {
+          "name": "HollowConnect.Steam.dll",
+          "sha256": "82D8659D2AA3AFE6AC2AFA1BC312561820FED871244675481C142EB419595A8F"
+        },
+        {
+          "name": "BouncyCastle.Cryptography.dll",
+          "sha256": "3D7CED058D7264036323F8CFD87D3203761B5FE45DFDDF1EBCE069C1E36B81B8"
+        }
+      ],
+      "runs": [],
+      "waivedRuns": []
+    }
+  ]
+}
